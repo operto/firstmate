@@ -48,16 +48,15 @@
 # destroy-unattached set, so closing the node removes the viewer session and
 # killing the task window ends the view instead of exposing another window.
 #
-# Setting: config/nodeterm-canvas. Present opts the home in; a first word of
-# "off" opts out again. Absent, producers never run this script.
+# Setting: config/nodeterm-canvas. Present opts the home in. Absent, producers
+# never run this script.
 #
 # Environment: FM_HOME, FM_STATE_OVERRIDE, and FM_CONFIG_OVERRIDE resolve the
 # home exactly as the other bin/ scripts do. FM_NODETERM_SHIM names the shim
 # (default: nodeterm's canvas-control/nodeterm.sh under the macOS application
-# support directory, then ~/.config/node-terminal). FM_NODETERM_CANVAS_TIMEOUT
-# bounds each shim call in seconds (default 10). FM_NODETERM_CANVAS_CLOSE_TIMEOUT
-# bounds the background close, which waits on the user's confirmation (default
-# 300).
+# support directory, then ~/.config/node-terminal). Each shim call is bounded
+# to 10 seconds; the background close, which waits on the user's confirmation,
+# to 300 seconds.
 #
 # Exit status: 0 on success, when off, and on every best-effort failure; 2 on a
 # usage error. view exits non-zero when it cannot build the viewer session.
@@ -72,10 +71,8 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 CANVAS_CONFIG="$CONFIG/nodeterm-canvas"
 CANVAS_GROUP_FILE="$STATE/.nodeterm-canvas-group"
 CANVAS_LOCK="$STATE/.nodeterm-canvas.lock"
-CALL_TIMEOUT=${FM_NODETERM_CANVAS_TIMEOUT:-10}
-CLOSE_TIMEOUT=${FM_NODETERM_CANVAS_CLOSE_TIMEOUT:-300}
-case "$CALL_TIMEOUT" in ''|*[!0-9]*|0) CALL_TIMEOUT=10 ;; esac
-case "$CLOSE_TIMEOUT" in ''|*[!0-9]*|0) CLOSE_TIMEOUT=300 ;; esac
+CALL_TIMEOUT=10
+CLOSE_TIMEOUT=300
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
@@ -90,10 +87,7 @@ note() {
 }
 
 canvas_enabled() {
-  local word=''
-  [ -e "$CANVAS_CONFIG" ] || return 1
-  read -r word _ < "$CANVAS_CONFIG" 2>/dev/null || true
-  [ "$word" != off ]
+  [ -e "$CANVAS_CONFIG" ]
 }
 
 valid_task() {

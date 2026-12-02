@@ -151,16 +151,6 @@ test_off_spawn_never_calls_the_shim() {
   pass "setting off: a spawn never calls the shim and records no canvas node"
 }
 
-test_off_word_disables_the_present_file() {
-  make_case off-word on
-  printf 'off\n' > "$HOME_DIR/config/nodeterm-canvas"
-  write_task_meta "$TASK"
-  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open "$TASK" >/dev/null 2>&1 \
-    || fail "open failed with the setting off"
-  assert_absent "$STUB/calls" "the shim was called with the setting reading off"
-  pass "setting off: a present file reading off opens nothing"
-}
-
 test_on_spawn_opens_and_records_a_view() {
   local out node
   make_case on on
@@ -285,7 +275,6 @@ test_cleanup_closes_the_spawned_view() {
 
 fm_test_run \
   test_off_spawn_never_calls_the_shim \
-  test_off_word_disables_the_present_file \
   test_on_spawn_opens_and_records_a_view \
   test_unreachable_shim_leaves_the_spawn_unchanged \
   test_missing_shim_is_a_noop \

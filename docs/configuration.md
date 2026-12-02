@@ -733,7 +733,7 @@ With the flag present, every fresh ship or scout spawn on the tmux backend also 
 While more than one such node is open, the home keeps them in one canvas frame labeled `Firstmate workers (<home folder name>)`, created when the second view opens and reused for later ones.
 Cleanup asks nodeterm to close only the node the task's own record names, so nodeterm's confirmation dialog appears; nodes this home did not open are never moved, grouped, or closed.
 The flag is best-effort: a missing or unreachable nodeterm shim, a refusal, or another backend prints one note line and the spawn continues unchanged.
-A first word of `off` in the file disables it again; with the file absent, spawn and cleanup never contact nodeterm.
+With the file absent, spawn and cleanup never contact nodeterm.
 The flag takes effect on the next spawn, applies to neither relaunches nor secondmates, and is a home-local preference that is not inherited by secondmate homes.
 [`bin/fm-nodeterm-canvas.sh`](../bin/fm-nodeterm-canvas.sh)'s header owns the shim lookup, the attach mechanics, the grouping procedure, and its environment overrides.
 
