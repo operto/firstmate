@@ -39,6 +39,11 @@
 # create a frame. It never moves, groups, or closes a node this home did not
 # record.
 #
+# Each open-terminal and group call carries a fresh --request-id. A call that
+# outlives its 10-second bound may still take effect in the app, so its note
+# says the node may still appear and names that id; nothing retries or adopts
+# it.
+#
 # close reads canvas_node= from the task record and asks the shim, in a
 # detached background process, to close exactly that node, because the desktop
 # app asks the user to confirm and teardown must not wait on that dialog.
@@ -148,6 +153,23 @@ shim_note() {  # <what>
   fi
 }
 
+# request_id <verb> <task>: a fresh id for one open-terminal or group call, so
+# a call that outlives its bound can still be traced on the canvas.
+request_id() {
+  local rid
+  rid="fm-$1-${2:0:32}-$(date +%s)-$$"
+  printf '%s\n' "${rid:0:64}"
+}
+
+# shim_fail_note <rc> <request-id> <what-may-appear> <failure-note>
+shim_fail_note() {
+  if fm_timed_out "$1"; then
+    note "no reply within ${CALL_TIMEOUT}s; $3 may still appear on the canvas (request id $2)"
+  else
+    shim_note "$4"
+  fi
+}
+
 squote() {
   printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
 }
@@ -175,7 +197,7 @@ home_label() {
 # group_new_node <task> <node>: move the node into this home's frame, or create
 # the frame from this home's other live recorded nodes.
 group_new_node() {
-  local task=$1 node=$2 live frame='' meta other peers=''
+  local task=$1 node=$2 live frame='' meta other peers='' rid rc
   shim list || { shim_note "could not list canvas nodes; $node left ungrouped"; return 0; }
   live=$(printf '%s\n' "$SHIM_OUT" | awk 'NF { print $1 }')
   [ ! -r "$CANVAS_GROUP_FILE" ] || read -r frame < "$CANVAS_GROUP_FILE" || true
@@ -199,8 +221,11 @@ group_new_node() {
       rm -f "$CANVAS_GROUP_FILE"
       return 0
     fi
-    if ! shim group --nodes "$peers$node" --label "$(home_label)"; then
-      shim_note "could not group $peers$node"
+    rid=$(request_id group "$task")
+    shim group --nodes "$peers$node" --label "$(home_label)" --request-id "$rid"
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+      shim_fail_note "$rc" "$rid" "a frame grouping $peers$node" "could not group $peers$node"
       return 0
     fi
     frame=$(printf '%s\n' "$SHIM_OUT" | sed -n 's/^grouped [0-9][0-9]* node(s) into \([A-Za-z0-9._:-]*\).*/\1/p' | head -n 1)
@@ -215,7 +240,7 @@ group_new_node() {
 }
 
 cmd_open() {
-  local task=$1 meta kind backend window wt socket viewer cmd node rc
+  local task=$1 meta kind backend window wt socket viewer cmd node rc rid
   valid_task "$task" || usage
   canvas_enabled || return 0
   meta="$STATE/$task.meta"
@@ -248,14 +273,15 @@ cmd_open() {
   fi
   viewer="fm-canvas-$(printf '%s' "$task" | tr '.:' '__')"
   cmd="$(squote "$SCRIPT_DIR/fm-nodeterm-canvas.sh") view $(squote "$socket") $(squote "$window") $(squote "$viewer")"
+  rid=$(request_id open "$task")
   if [ -n "$wt" ] && [ -d "$wt" ]; then
-    shim open-terminal --cwd "$wt" "--cmd=$cmd"
+    shim open-terminal --cwd "$wt" "--cmd=$cmd" --request-id "$rid"
   else
-    shim open-terminal "--cmd=$cmd"
+    shim open-terminal "--cmd=$cmd" --request-id "$rid"
   fi
   rc=$?
   if [ "$rc" -ne 0 ]; then
-    shim_note "could not open a canvas view for $task"
+    shim_fail_note "$rc" "$rid" "a view for $task" "could not open a canvas view for $task"
     return 0
   fi
   node=$(printf '%s\n' "$SHIM_OUT" | sed -n 's/^opened 1 terminal(s): \([A-Za-z0-9._:-]*\).*/\1/p' | head -n 1)

@@ -15,8 +15,10 @@ unset NODETERM_NODE_ID NODETERM_HOOK_ENDPOINT NODETERM_HOOK_SOCK NODETERM_HOOK_P
 TMP_ROOT=$(fm_test_tmproot fm-nodeterm-canvas)
 
 # make_stub_shim <dir>: a POSIX sh stand-in for nodeterm.sh that logs every
-# call to <dir>/calls and answers in nodeterm's own reply wording. A <dir>/down
-# file makes every call fail the way an unreachable app does.
+# call to <dir>/calls and answers in nodeterm's own reply wording. A
+# --request-id value is logged to <dir>/request-ids instead of the call line. A
+# <dir>/down file makes every call fail the way an unreachable app does; a
+# <dir>/hang file makes open-terminal outlast the caller's bound.
 make_stub_shim() {  # <dir>
   local dir=$1
   mkdir -p "$dir"
@@ -24,6 +26,22 @@ make_stub_shim() {  # <dir>
   cat > "$dir/nodeterm.sh" <<'SH'
 #!/bin/sh
 dir=$(cd "$(dirname "$0")" && pwd)
+n=$#
+i=0
+take=
+while [ "$i" -lt "$n" ]; do
+  a=$1
+  shift
+  i=$((i + 1))
+  if [ -n "$take" ]; then
+    printf '%s\n' "$a" >> "$dir/request-ids"
+    take=
+  elif [ "$a" = --request-id ]; then
+    take=1
+  else
+    set -- "$@" "$a"
+  fi
+done
 printf '%s\n' "$*" >> "$dir/calls"
 if [ -e "$dir/down" ]; then
   echo "Could not reach nodeterm (control endpoint unreachable)." >&2
@@ -34,6 +52,7 @@ shift
 case "$verb" in
   list) cat "$dir/nodes" ;;
   open-terminal)
+    [ ! -e "$dir/hang" ] || exec sleep 20
     n=$(($(wc -l < "$dir/nodes") + 1))
     printf 'term-stub-%s [terminal] Terminal\n' "$n" >> "$dir/nodes"
     printf 'opened 1 terminal(s): term-stub-%s\n' "$n"
@@ -134,6 +153,16 @@ calls() {
   cat "$STUB/calls" 2>/dev/null || true
 }
 
+# assert_request_ids <count>: the stub saw <count> distinct request ids, each
+# valid under nodeterm's id rule (1-64 of letters, digits, ".", "_", ":" or
+# "-", starting with a letter or digit).
+assert_request_ids() {
+  local ids
+  ids=$(cat "$STUB/request-ids" 2>/dev/null || true)
+  assert_equals "$1" "$(printf '%s\n' "$ids" | grep -c .)" "request ids sent"
+  assert_equals "$1" "$(printf '%s\n' "$ids" | sort -u | grep -Ec '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$')" "distinct valid request ids"
+}
+
 # assert_call <exact-line> <msg>: the stub received exactly this call line.
 assert_call() {
   grep -Fqx -- "$1" "$STUB/calls" 2>/dev/null || fail "$2"$'\n'"--- calls ---"$'\n'"$(calls)"
@@ -163,6 +192,7 @@ test_on_spawn_opens_and_records_a_view() {
     "the view did not attach to the task's own window"
   assert_call "rename --node term-stub-1 --title $TASK" "the view was not titled with the task id"
   assert_no_regex '^(group|move) ' "$STUB/calls" "a single worker view was grouped"
+  assert_request_ids 1
   pass "setting on: a spawn opens one view attached to the task's window, titles it, and records its node id"
 }
 
@@ -177,6 +207,21 @@ test_unreachable_shim_leaves_the_spawn_unchanged() {
   assert_contains "$out" "Could not reach nodeterm" "the note did not carry the shim's reason"
   assert_no_regex '^canvas_node=' "$HOME_DIR/state/$TASK.meta" "an unreachable shim recorded a canvas node"
   pass "unreachable shim: the spawn succeeds unchanged with one note line"
+}
+
+test_timed_out_open_names_its_request_id() {
+  local out rid
+  make_case hang on
+  write_task_meta "$TASK"
+  : > "$STUB/hang"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open "$TASK" 2>&1) || fail "a timed-out open failed: $out"
+  rid=$(cat "$STUB/request-ids" 2>/dev/null)
+  [ -n "$rid" ] || fail "the open sent no request id"
+  assert_equals 1 "$(printf '%s\n' "$out" | grep -c 'nodeterm canvas')" "canvas note lines"
+  assert_contains "$out" "may still appear on the canvas (request id $rid)" "the note did not name the request id"
+  assert_not_contains "$out" "could not open" "a timed-out open was reported as not opened"
+  assert_no_regex '^canvas_node=' "$HOME_DIR/state/$TASK.meta" "a timed-out open recorded a canvas node"
+  pass "timed-out open: one note says the view may still appear and names its request id"
 }
 
 test_missing_shim_is_a_noop() {
@@ -208,6 +253,7 @@ test_grouping_reuses_one_frame() {
     "the second view did not create the frame from this home's views"
   assert_call "arrange --group group-stub-1" "the new frame was not arranged"
   assert_equals group-stub-1 "$(cat "$HOME_DIR/state/.nodeterm-canvas-group")" "recorded frame"
+  assert_request_ids 3
 
   : > "$STUB/calls"
   in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open c >/dev/null 2>&1 || fail "third open failed"
@@ -277,6 +323,7 @@ fm_test_run \
   test_off_spawn_never_calls_the_shim \
   test_on_spawn_opens_and_records_a_view \
   test_unreachable_shim_leaves_the_spawn_unchanged \
+  test_timed_out_open_names_its_request_id \
   test_missing_shim_is_a_noop \
   test_grouping_reuses_one_frame \
   test_grouping_skips_closed_peers_and_regroups_a_lost_frame \
