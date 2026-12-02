@@ -1,0 +1,63 @@
+### Batch 1: three Jira workers, one fm-spawn.sh call, --canvas-group 'Jira sprint 42'
+$ fm-spawn.sh jira-101=sample jira-102=sample jira-103=sample --mode local-only --yolo off --canvas-group 'Jira sprint 42'
+warning: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/data/jira-101/launch-brief.md records no ship branch; defaulting to legacy branch fm/jira-101
+warning: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/data/jira-101/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode local-only - confirm its definition of done matches
+notice: jira-101 ships mode=local-only while the standing posture for sample is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+spawned jira-101 harness=claude kind=ship mode=local-only yolo=off window=firstmate:fm-jira-101 worktree=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/wt/jira-101
+warning: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/data/jira-102/launch-brief.md records no ship branch; defaulting to legacy branch fm/jira-102
+warning: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/data/jira-102/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode local-only - confirm its definition of done matches
+notice: jira-102 ships mode=local-only while the standing posture for sample is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+spawned jira-102 harness=claude kind=ship mode=local-only yolo=off window=firstmate:fm-jira-102 worktree=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/wt/jira-102
+warning: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/data/jira-103/launch-brief.md records no ship branch; defaulting to legacy branch fm/jira-103
+warning: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/data/jira-103/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode local-only - confirm its definition of done matches
+notice: jira-103 ships mode=local-only while the standing posture for sample is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+spawned jira-103 harness=claude kind=ship mode=local-only yolo=off window=firstmate:fm-jira-103 worktree=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/wt/jira-103
+exit=0
+
+### Batch 2: two skill/plugin workers, --canvas-group 'Plugin skills'
+warning: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/data/skill-a1/launch-brief.md records no ship branch; defaulting to legacy branch fm/skill-a1
+warning: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/data/skill-a1/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode local-only - confirm its definition of done matches
+notice: skill-a1 ships mode=local-only while the standing posture for sample is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+spawned skill-a1 harness=claude kind=ship mode=local-only yolo=off window=firstmate:fm-skill-a1 worktree=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/wt/skill-a1
+warning: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/data/skill-b2/launch-brief.md records no ship branch; defaulting to legacy branch fm/skill-b2
+warning: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/data/skill-b2/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode local-only - confirm its definition of done matches
+notice: skill-b2 ships mode=local-only while the standing posture for sample is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+spawned skill-b2 harness=claude kind=ship mode=local-only yolo=off window=firstmate:fm-skill-b2 worktree=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/wt/skill-b2
+exit=0
+
+### Recorded canvas_group= / canvas_node= per task (state/<id>.meta)
+jira-101  canvas_group=Jira sprint 42 | canvas_node=term-stub-1
+jira-102  canvas_group=Jira sprint 42 | canvas_node=term-stub-3
+jira-103  canvas_group=Jira sprint 42 | canvas_node=term-stub-4
+skill-a1  canvas_group=Plugin skills | canvas_node=term-stub-5
+skill-b2  canvas_group=Plugin skills | canvas_node=term-stub-7
+
+### state/.nodeterm-canvas-groups (frame<TAB>label)
+group-stub-1^IJira sprint 42
+group-stub-2^IPlugin skills
+
+### state/.nodeterm-canvas-group (home-wide default frame)
+cat: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/state/.nodeterm-canvas-group: No such file or directory
+
+### nodeterm calls issued (group/move only)
+group --nodes term-stub-1 --label Jira sprint 42
+move --nodes term-stub-3 --group group-stub-1
+move --nodes term-stub-4 --group group-stub-1
+group --nodes term-stub-5 --label Plugin skills
+move --nodes term-stub-7 --group group-stub-2
+
+### Adversarial: bad labels and secondmate refused
+error: a canvas group label must be 1-80 characters with a non-space character and no control characters
+exit=1
+error: a canvas group label must be 1-80 characters with a non-space character and no control characters
+exit=1
+error: a canvas group label must be 1-80 characters with a non-space character and no control characters
+exit=1
+error: --canvas-group applies only to ship and scout spawns; a secondmate gets no canvas view
+exit=1
+ls: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/state/x1.meta: No such file or directory
+ls: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-batch.TeznBu/home/state/x2.meta: No such file or directory
+
+### Adversarial: relaunch cannot override the recorded group
+error: --relaunch reuses the task's recorded canvas group; --canvas-group cannot override it
+exit=1
