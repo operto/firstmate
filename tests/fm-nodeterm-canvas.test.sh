@@ -1,0 +1,295 @@
+#!/usr/bin/env bash
+# tests/fm-nodeterm-canvas.test.sh - the opt-in nodeterm canvas worker views,
+# driven through bin/fm-spawn.sh (fake tmux, real git worktree) and
+# bin/fm-nodeterm-canvas.sh against a stub nodeterm shim.
+# docs/configuration.md "Canvas worker views" owns the contract.
+set -u
+
+# shellcheck source=tests/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+# Never reach a live canvas from the suite.
+unset NODETERM_NODE_ID NODETERM_HOOK_ENDPOINT NODETERM_HOOK_SOCK NODETERM_HOOK_PORT \
+  NODETERM_HOOK_TOKEN NODETERM_CANVAS_CONTROL NODETERM_AGENT_ID
+
+TMP_ROOT=$(fm_test_tmproot fm-nodeterm-canvas)
+
+# make_stub_shim <dir>: a POSIX sh stand-in for nodeterm.sh that logs every
+# call to <dir>/calls and answers in nodeterm's own reply wording. A <dir>/down
+# file makes every call fail the way an unreachable app does.
+make_stub_shim() {  # <dir>
+  local dir=$1
+  mkdir -p "$dir"
+  : > "$dir/nodes"
+  cat > "$dir/nodeterm.sh" <<'SH'
+#!/bin/sh
+dir=$(cd "$(dirname "$0")" && pwd)
+printf '%s\n' "$*" >> "$dir/calls"
+if [ -e "$dir/down" ]; then
+  echo "Could not reach nodeterm (control endpoint unreachable)." >&2
+  exit 1
+fi
+verb=$1
+shift
+case "$verb" in
+  list) cat "$dir/nodes" ;;
+  open-terminal)
+    n=$(($(wc -l < "$dir/nodes") + 1))
+    printf 'term-stub-%s [terminal] Terminal\n' "$n" >> "$dir/nodes"
+    printf 'opened 1 terminal(s): term-stub-%s\n' "$n"
+    ;;
+  group)
+    printf 'group-stub-1 [group] frame\n' >> "$dir/nodes"
+    printf 'grouped 2 node(s) into group-stub-1\n'
+    ;;
+  rename|move|arrange|close) printf 'ok\n' ;;
+  *) echo "unknown verb $verb" >&2; exit 1 ;;
+esac
+SH
+  printf '%s\n' "$dir/nodeterm.sh"
+}
+
+make_fakebin() {  # <dir>
+  local fakebin
+  fakebin=$(fm_fakebin "$1")
+  cat > "$fakebin/tmux" <<'SH'
+#!/usr/bin/env bash
+window_file="$(dirname "$0")/.spawn-window"
+case "$*" in
+  *"#{pane_current_path}"*) printf '%s\n' "${FM_FAKE_PANE_PATH:-}"; exit 0 ;;
+  *"#{socket_path}"*) printf '/fake/tmux/socket\n'; exit 0 ;;
+esac
+case "${1:-}" in
+  display-message) printf 'firstmate\n' ;;
+  list-windows) [ ! -s "$window_file" ] || cat "$window_file" ;;
+  new-window)
+    name=
+    previous=
+    for arg in "$@"; do
+      [ "$previous" = -n ] && name=$arg
+      previous=$arg
+    done
+    printf '%s\n' "$name" > "$window_file"
+    ;;
+  kill-window) : > "$window_file" ;;
+esac
+exit 0
+SH
+  chmod +x "$fakebin/tmux"
+  fm_fake_exit0 "$fakebin" treehouse no-mistakes
+  printf '%s\n' "$fakebin"
+}
+
+# Sets HOME_DIR PROJ_DIR WT_DIR FAKEBIN TASK SHIM STUB for one isolated case.
+make_case() {  # <name> <on|off>
+  local dir="$TMP_ROOT/$1"
+  HOME_DIR="$dir/home"
+  PROJ_DIR="$dir/sample"
+  TASK="$1-t1"
+  WT_DIR="$dir/wt"
+  STUB="$dir/stub"
+  mkdir -p "$HOME_DIR/data/$TASK" "$HOME_DIR/projects" "$HOME_DIR/state" "$HOME_DIR/config" "$HOME_DIR/user-home"
+  printf 'claude\n' > "$HOME_DIR/config/crew-harness"
+  printf '%s\n' "$$" > "$HOME_DIR/state/.lock"
+  touch "$HOME_DIR/state/.last-watcher-beat"
+  [ "$2" = off ] || : > "$HOME_DIR/config/nodeterm-canvas"
+  SHIM=$(make_stub_shim "$STUB")
+  FAKEBIN=$(make_fakebin "$dir")
+}
+
+make_spawnable() {
+  fm_git_worktree "$PROJ_DIR" "$WT_DIR" "fm/$TASK"
+  cat > "$HOME_DIR/data/$TASK/brief.md" <<EOF
+# Task
+## Captain's intent
+Exercise the canvas view for $TASK.
+
+## Firstmate spec
+Nothing to build.
+EOF
+}
+
+in_home() {  # <command...>: run one real script against the case home
+  env -u FM_TRACE_CONTEXT FM_ROOT_OVERRIDE='' FM_HOME="$HOME_DIR" \
+    HOME="$HOME_DIR/user-home" CLAUDE_CONFIG_DIR='' \
+    FM_STATE_OVERRIDE="$HOME_DIR/state" FM_DATA_OVERRIDE="$HOME_DIR/data" \
+    FM_PROJECTS_OVERRIDE="$HOME_DIR/projects" FM_CONFIG_OVERRIDE="$HOME_DIR/config" \
+    FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$WT_DIR" TMUX="fake,1,0" \
+    FM_NODETERM_SHIM="$SHIM" PATH="$FAKEBIN:$PATH" "$@"
+}
+
+spawn_task() {
+  in_home "$ROOT/bin/fm-spawn.sh" "$TASK" "$PROJ_DIR" --mode local-only --yolo off 2>&1
+}
+
+# write_task_meta <task> [extra key=value...]: a recorded tmux ship task.
+write_task_meta() {
+  local task=$1
+  shift
+  fm_write_meta "$HOME_DIR/state/$task.meta" "window=firstmate:fm-$task" "kind=ship" \
+    "worktree=$WT_DIR" "$@"
+}
+
+calls() {
+  cat "$STUB/calls" 2>/dev/null || true
+}
+
+# assert_call <exact-line> <msg>: the stub received exactly this call line.
+assert_call() {
+  grep -Fqx -- "$1" "$STUB/calls" 2>/dev/null || fail "$2"$'\n'"--- calls ---"$'\n'"$(calls)"
+}
+
+test_off_spawn_never_calls_the_shim() {
+  local out
+  make_case off off
+  make_spawnable
+  out=$(spawn_task) || fail "spawn failed with the setting off: $out"
+  assert_contains "$out" "spawned $TASK" "the spawn did not report success"
+  assert_absent "$STUB/calls" "the shim was called with the setting off"
+  assert_no_regex '^canvas_node=' "$HOME_DIR/state/$TASK.meta" "an off home recorded a canvas node"
+  assert_not_contains "$out" "nodeterm canvas" "an off home printed a canvas note"
+  pass "setting off: a spawn never calls the shim and records no canvas node"
+}
+
+test_off_word_disables_the_present_file() {
+  make_case off-word on
+  printf 'off\n' > "$HOME_DIR/config/nodeterm-canvas"
+  write_task_meta "$TASK"
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open "$TASK" >/dev/null 2>&1 \
+    || fail "open failed with the setting off"
+  assert_absent "$STUB/calls" "the shim was called with the setting reading off"
+  pass "setting off: a present file reading off opens nothing"
+}
+
+test_on_spawn_opens_and_records_a_view() {
+  local out node
+  make_case on on
+  make_spawnable
+  out=$(spawn_task) || fail "spawn failed with the setting on: $out"
+  assert_contains "$out" "spawned $TASK" "the spawn did not report success"
+  node=$(sed -n 's/^canvas_node=//p' "$HOME_DIR/state/$TASK.meta")
+  assert_equals "term-stub-1" "$node" "recorded canvas node"
+  assert_call "open-terminal --cwd $WT_DIR --cmd='$ROOT/bin/fm-nodeterm-canvas.sh' view '/fake/tmux/socket' 'firstmate:fm-$TASK' 'fm-canvas-$TASK'" \
+    "the view did not attach to the task's own window"
+  assert_call "rename --node term-stub-1 --title $TASK" "the view was not titled with the task id"
+  assert_no_regex '^(group|move) ' "$STUB/calls" "a single worker view was grouped"
+  pass "setting on: a spawn opens one view attached to the task's window, titles it, and records its node id"
+}
+
+test_unreachable_shim_leaves_the_spawn_unchanged() {
+  local out
+  make_case down on
+  make_spawnable
+  : > "$STUB/down"
+  out=$(spawn_task) || fail "spawn failed with an unreachable shim: $out"
+  assert_contains "$out" "spawned $TASK" "the spawn did not report success"
+  assert_equals 1 "$(printf '%s\n' "$out" | grep -c 'nodeterm canvas')" "canvas note lines"
+  assert_contains "$out" "Could not reach nodeterm" "the note did not carry the shim's reason"
+  assert_no_regex '^canvas_node=' "$HOME_DIR/state/$TASK.meta" "an unreachable shim recorded a canvas node"
+  pass "unreachable shim: the spawn succeeds unchanged with one note line"
+}
+
+test_missing_shim_is_a_noop() {
+  local out
+  make_case missing on
+  write_task_meta "$TASK"
+  SHIM="$STUB/absent.sh"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open "$TASK" 2>&1) || fail "open failed without a shim: $out"
+  assert_contains "$out" "shim not found" "the missing shim was not noted"
+  assert_absent "$STUB/calls" "a missing shim was somehow called"
+  assert_no_regex '^canvas_node=' "$HOME_DIR/state/$TASK.meta" "a missing shim recorded a canvas node"
+  pass "missing shim: open notes it once and changes nothing"
+}
+
+test_grouping_reuses_one_frame() {
+  local out
+  make_case group on
+  write_task_meta a
+  write_task_meta b
+  write_task_meta c
+  printf 'term-foreign [terminal] not ours\n' >> "$STUB/nodes"
+
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open a >/dev/null 2>&1 || fail "first open failed"
+  assert_no_regex '^(group|move|arrange) ' "$STUB/calls" "the first view was grouped"
+
+  : > "$STUB/calls"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open b 2>&1) || fail "second open failed: $out"
+  assert_call "group --nodes term-stub-2,term-stub-3 --label Firstmate workers (home)" \
+    "the second view did not create the frame from this home's views"
+  assert_call "arrange --group group-stub-1" "the new frame was not arranged"
+  assert_equals group-stub-1 "$(cat "$HOME_DIR/state/.nodeterm-canvas-group")" "recorded frame"
+
+  : > "$STUB/calls"
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open c >/dev/null 2>&1 || fail "third open failed"
+  assert_call "move --nodes term-stub-5 --group group-stub-1" "the third view was not moved into the frame"
+  assert_no_regex '^group ' "$STUB/calls" "the third view created a second frame"
+  assert_call "arrange --group group-stub-1" "the frame was not arranged after the move"
+  assert_no_grep 'term-foreign' "$STUB/calls" "a node this home did not open was touched"
+  pass "grouping: one view stays loose, the second creates one labeled frame, and later views move into it"
+}
+
+test_grouping_skips_closed_peers_and_regroups_a_lost_frame() {
+  make_case regroup on
+  write_task_meta a canvas_node=term-gone
+  write_task_meta b
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open b >/dev/null 2>&1 || fail "open with a closed peer failed"
+  assert_no_regex '^(group|move) ' "$STUB/calls" "a view was grouped with a node the canvas no longer lists"
+
+  printf 'group-lost\n' > "$HOME_DIR/state/.nodeterm-canvas-group"
+  write_task_meta c
+  : > "$STUB/calls"
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open c >/dev/null 2>&1 || fail "open with a lost frame failed"
+  assert_no_grep 'group-lost' "$STUB/calls" "a frame the canvas no longer lists was reused"
+  assert_call "group --nodes term-stub-1,term-stub-2 --label Firstmate workers (home)" "the live views were not regrouped"
+  pass "grouping: closed peers are skipped and a lost frame is replaced from live views"
+}
+
+test_close_targets_only_the_recorded_node() {
+  local out i
+  make_case close on
+  write_task_meta a canvas_node=term-stub-9
+  write_task_meta b
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" close b 2>&1) || fail "close without a node failed: $out"
+  assert_absent "$STUB/calls" "close called the shim for a task with no canvas node"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" close a 2>&1) || fail "close failed: $out"
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    [ -s "$STUB/calls" ] && break
+    sleep 0.2
+  done
+  assert_equals "close --node term-stub-9" "$(calls)" "close request"
+  pass "close: asks nodeterm to close only the node the task record names"
+}
+
+test_cleanup_closes_the_spawned_view() {
+  local out i
+  make_case cleanup on
+  make_spawnable
+  out=$(spawn_task) || fail "spawn failed: $out"
+  printf 'done: ready in branch\n' >> "$HOME_DIR/state/$TASK.status"
+  printf 'landed\n' > "$WT_DIR/landed.txt"
+  git -C "$WT_DIR" add landed.txt
+  git -C "$WT_DIR" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm 'landed'
+  printf 'local_done_head=%s\n' "$(git -C "$WT_DIR" rev-parse HEAD)" >> "$HOME_DIR/state/$TASK.meta"
+  out=$(in_home "$ROOT/bin/fm-merge-local.sh" "$TASK" 2>&1) || fail "local merge failed: $out"
+  : > "$STUB/calls"
+  out=$(in_home "$ROOT/bin/fm-teardown.sh" "$TASK" 2>&1) || fail "teardown failed: $out"
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    [ -s "$STUB/calls" ] && break
+    sleep 0.2
+  done
+  assert_equals "close --node term-stub-1" "$(calls)" "cleanup close request"
+  assert_absent "$HOME_DIR/state/$TASK.meta" "cleanup left the task record behind"
+  pass "cleanup: tearing down a task asks nodeterm to close the view its spawn opened"
+}
+
+fm_test_run \
+  test_off_spawn_never_calls_the_shim \
+  test_off_word_disables_the_present_file \
+  test_on_spawn_opens_and_records_a_view \
+  test_unreachable_shim_leaves_the_spawn_unchanged \
+  test_missing_shim_is_a_noop \
+  test_grouping_reuses_one_frame \
+  test_grouping_skips_closed_peers_and_regroups_a_lost_frame \
+  test_close_targets_only_the_recorded_node \
+  test_cleanup_closes_the_spawned_view
