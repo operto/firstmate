@@ -1,0 +1,136 @@
+## S1 setting absent: open is a no-op
+$ bin/fm-nodeterm-canvas.sh open a
+[exit 0]
+shim calls:        0
+0
+## S2 setting present, REAL nodeterm shim (no nodeterm session -> unreachable)
+$ bin/fm-nodeterm-canvas.sh open a
+note: nodeterm canvas: could not open a canvas view for a: Canvas control is not available in this session (not a nodeterm agent node).
+[exit 0]
+no canvas_node recorded
+## S3 open three tasks via shim emulator
+$ bin/fm-nodeterm-canvas.sh open a
+note: nodeterm canvas: could not list canvas nodes; term-1 left ungrouped
+[exit 0]
+$ bin/fm-nodeterm-canvas.sh open b
+note: nodeterm canvas: could not list canvas nodes; term-2 left ungrouped
+[exit 0]
+$ bin/fm-nodeterm-canvas.sh open c
+note: nodeterm canvas: could not list canvas nodes; term-3 left ungrouped
+[exit 0]
+open-terminal --cwd /tmp/fmcanvas.ZOewcF/wt --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '/private/tmp/fmcanvas.ZOewcF/tmux/tmux-501/default' 'firstmate:fm-a' 'fm-canvas-a' --request-id fm-open-a-1796235146-63266
+rename --node term-1 --title a
+list
+open-terminal --cwd /tmp/fmcanvas.ZOewcF/wt --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '/private/tmp/fmcanvas.ZOewcF/tmux/tmux-501/default' 'firstmate:fm-b' 'fm-canvas-b' --request-id fm-open-b-1796235147-63962
+rename --node term-2 --title b
+list
+open-terminal --cwd /tmp/fmcanvas.ZOewcF/wt --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '/private/tmp/fmcanvas.ZOewcF/tmux/tmux-501/default' 'firstmate:fm-c' 'fm-canvas-c' --request-id fm-open-c-1796235148-64251
+rename --node term-3 --title c
+list
+--- metas
+/tmp/fmcanvas.ZOewcF/home/state/b.meta:canvas_node=term-2
+/tmp/fmcanvas.ZOewcF/home/state/a.meta:canvas_node=term-1
+/tmp/fmcanvas.ZOewcF/home/state/c.meta:canvas_node=term-3
+group file: 
+--- tmux sessions
+firstmate: 4 windows (created Wed Dec  2 11:12:15 2026)
+fm-canvas-a: 1 windows (created Wed Dec  2 11:12:26 2026)
+fm-canvas-b: 1 windows (created Wed Dec  2 11:12:28 2026)
+fm-canvas-c: 1 windows (created Wed Dec  2 11:12:28 2026)
+firstmate:main @0
+firstmate:fm-a @1
+firstmate:fm-b @2
+firstmate:fm-c @3
+fm-canvas-a:fm-a @1
+fm-canvas-b:fm-b @2
+fm-canvas-c:fm-c @3
+## S3b (emulator list fixed) open d, e, f -> loose, frame created, moved into frame
+$ bin/fm-nodeterm-canvas.sh open d
+[exit 0]
+group file after d: 
+$ bin/fm-nodeterm-canvas.sh open e
+[exit 0]
+group file after e: frame-1
+$ bin/fm-nodeterm-canvas.sh open f
+[exit 0]
+group file after f: frame-1
+--- shim calls (request ids elided)
+open-terminal --cwd /tmp/fmcanvas.ZOewcF/wt --cmd=<view> --request-id fm-open-d-1796235167-67402
+rename --node term-4 --title d
+list
+open-terminal --cwd /tmp/fmcanvas.ZOewcF/wt --cmd=<view> --request-id fm-open-e-1796235168-67743
+rename --node term-5 --title e
+list
+group --nodes term-4,term-5 --label Firstmate workers (home) --request-id fm-group-e-1796235169-67743
+arrange --group frame-1
+open-terminal --cwd /tmp/fmcanvas.ZOewcF/wt --cmd=<view> --request-id fm-open-f-1796235169-68145
+rename --node term-6 --title f
+list
+move --nodes term-6 --group frame-1
+arrange --group frame-1
+/tmp/fmcanvas.ZOewcF/home/state/d.meta:canvas_node=term-4
+/tmp/fmcanvas.ZOewcF/home/state/e.meta:canvas_node=term-5
+/tmp/fmcanvas.ZOewcF/home/state/f.meta:canvas_node=term-6
+## S4 view verb inside the canvas node (real pty 120x40, real tmux)
+viewer fm-canvas-d windows: fm-d 
+--- node term-4 screen text (ANSI stripped):
+## S5 task window killed -> view ends, viewer session gone, no other window exposed
+$ tmux kill-window -t firstmate:fm-d
+[exit 0]
+term-4 pty exited: exited
+fm-canvas-d gone
+## S6 cleanup close: only node named by record, backgrounded
+$ bin/fm-nodeterm-canvas.sh close e
+note: nodeterm canvas: asked nodeterm to close canvas node term-5 for e
+[exit 0]
+close --node term-5
+fm-canvas-e STILL EXISTS
+task window firstmate:fm-e still running: 1
+$ bin/fm-nodeterm-canvas.sh close a
+[exit 0]
+calls after close a (record has no canvas_node):        1
+## RE-DRIVE (emulator pty now sets TERM=xterm-256color as nodeterm terminals do)
+$ bin/fm-nodeterm-canvas.sh open g
+[exit 0]
+$ bin/fm-nodeterm-canvas.sh open h
+[exit 0]
+/tmp/fmcanvas.ZOewcF/home/state/g.meta:canvas_node=term-7
+/tmp/fmcanvas.ZOewcF/home/state/h.meta:canvas_node=term-8
+group file: frame-1
+## S4 view verb inside the canvas node (real pty 120x40, real tmux)
+client session=fm-canvas-g readonly=0 size=120x40
+client session=fm-canvas-h readonly=0 size=120x40
+destroy-unattached on
+viewer fm-canvas-g windows: fm-g 
+--- node term-1 (task g) screen text, ANSI stripped:
+--- node term-7 (task g) screen text, ANSI stripped:
+WORKER-g-OUTPUT
+typed-into-worker-g
+## S5 task window killed -> view ends, viewer session gone
+$ tmux kill-window -t firstmate:fm-g
+[exit 0]
+term-7 pty exited: exited
+fm-canvas-g gone
+## S6 cleanup close: only node named by record, backgrounded; viewer session removed
+$ bin/fm-nodeterm-canvas.sh close h
+note: nodeterm canvas: asked nodeterm to close canvas node term-8 for h
+[exit 0]
+close --node term-8
+fm-canvas-h gone (destroy-unattached after node closed)
+task window firstmate:fm-h still running: 1
+$ bin/fm-nodeterm-canvas.sh close z
+[exit 0]
+shim calls after close z (record has no canvas_node):        1
+## S7 timeout: hung open-terminal -> note names request id within ~10s
+$ bin/fm-nodeterm-canvas.sh open t
+note: nodeterm canvas: no reply within 10s; a view for t may still appear on the canvas (request id fm-open-t-1796235239-79196)
+[exit 0]
+elapsed 11s
+0
+## S8 non-tmux backend & secondmate kind are skipped
+$ bin/fm-nodeterm-canvas.sh open hd
+note: nodeterm canvas: no canvas view for the herdr backend; hd runs unchanged
+[exit 0]
+$ bin/fm-nodeterm-canvas.sh open sm
+[exit 0]
+shim calls:        0
