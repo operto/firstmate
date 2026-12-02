@@ -730,7 +730,7 @@ Test cleanup must use the guarded path in [`docs/tern-backend.md`](tern-backend.
 The optional local, gitignored `config/nodeterm-canvas` presence flag opts a home that runs inside the nodeterm desktop canvas app into showing each spawned worker as a visible canvas node.
 It is a visibility layer, not a runtime backend: the worker still runs on its real backend, and supervision, monitoring, steering, and cleanup keep using that backend unchanged.
 With the flag present, every fresh ship or scout spawn on the tmux backend also opens one nodeterm terminal node titled with the task id and attached read/write to that worker's own tmux window, and records the node id as `canvas_node=` in the task's metadata.
-While more than one such node is open, the home keeps them in one canvas frame labeled `Firstmate workers (<home folder name>)`, created when the second view opens and reused for later ones.
+While more than one such node without a batch label is open, the home keeps them in one canvas frame labeled `Firstmate workers (<home folder name>)`, created when the second view opens and reused for later ones.
 A ship or scout spawned with `bin/fm-spawn.sh --canvas-group "<label>"`, which a batch spawn passes to every pair, records `canvas_group=<label>` in its metadata and goes to that label's own frame instead, named by the label and created as soon as its first view opens.
 Every view with the same label shares that frame, different labels get different frames, and labeled views are never gathered into the default frame.
 A recorded frame the canvas no longer lists is recreated from the views still open, and spawns without a label keep the default frame behavior unchanged.
