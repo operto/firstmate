@@ -58,8 +58,9 @@ case "$verb" in
     printf 'opened 1 terminal(s): term-stub-%s\n' "$n"
     ;;
   group)
-    printf 'group-stub-1 [group] frame\n' >> "$dir/nodes"
-    printf 'grouped 2 node(s) into group-stub-1\n'
+    n=$(($(grep -c '\[group\]' "$dir/nodes") + 1))
+    printf 'group-stub-%s [group] frame\n' "$n" >> "$dir/nodes"
+    printf 'grouped 2 node(s) into group-stub-%s\n' "$n"
     ;;
   rename|move|arrange|close) printf 'ok\n' ;;
   *) echo "unknown verb $verb" >&2; exit 1 ;;
@@ -137,8 +138,17 @@ in_home() {  # <command...>: run one real script against the case home
     FM_NODETERM_SHIM="$SHIM" PATH="$FAKEBIN:$PATH" "$@"
 }
 
-spawn_task() {
-  in_home "$ROOT/bin/fm-spawn.sh" "$TASK" "$PROJ_DIR" --mode local-only --yolo off 2>&1
+spawn_task() {  # [extra fm-spawn args...]
+  in_home "$ROOT/bin/fm-spawn.sh" "$TASK" "$PROJ_DIR" --mode local-only --yolo off "$@" 2>&1
+}
+
+open_task() {  # <task>
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open "$1" >/dev/null 2>&1 || fail "open $1 failed"
+}
+
+# labeled_frames: the recorded "<frame> <label>" lines, tab shown as a space.
+labeled_frames() {
+  tr '\t' ' ' < "$HOME_DIR/state/.nodeterm-canvas-groups" 2>/dev/null || true
 }
 
 # write_task_meta <task> [extra key=value...]: a recorded tmux ship task.
@@ -280,6 +290,98 @@ test_grouping_skips_closed_peers_and_regroups_a_lost_frame() {
   pass "grouping: closed peers are skipped and a lost frame is replaced from live views"
 }
 
+test_same_label_shares_one_frame() {
+  make_case samelabel on
+  write_task_meta a canvas_group=jira
+  write_task_meta b canvas_group=jira
+  open_task a
+  assert_call "group --nodes term-stub-1 --label jira" "the first batch view did not get its own frame"
+  assert_call "arrange --group group-stub-1" "the new batch frame was not arranged"
+  assert_equals "group-stub-1 jira" "$(labeled_frames)" "recorded batch frame"
+  : > "$STUB/calls"
+  open_task b
+  assert_call "move --nodes term-stub-3 --group group-stub-1" "the second batch view was not moved into the batch frame"
+  assert_no_regex '^group ' "$STUB/calls" "the second batch view created another frame"
+  assert_absent "$HOME_DIR/state/.nodeterm-canvas-group" "a batch view touched the default frame record"
+  pass "batch label: the first view gets a frame named by the label and later views with that label move into it"
+}
+
+test_different_labels_get_separate_frames() {
+  make_case twolabels on
+  write_task_meta a canvas_group=jira
+  write_task_meta b "canvas_group=plugin skills"
+  open_task a
+  : > "$STUB/calls"
+  open_task b
+  assert_call "group --nodes term-stub-3 --label plugin skills" "the second label did not get its own frame"
+  assert_no_grep 'term-stub-1' "$STUB/calls" "a view from another batch was gathered into the new frame"
+  assert_no_regex '^move ' "$STUB/calls" "a view was moved into another batch's frame"
+  assert_equals $'group-stub-1 jira\ngroup-stub-2 plugin skills' "$(labeled_frames)" "recorded batch frames"
+  pass "batch labels: different labels get different frames"
+}
+
+test_unlabeled_views_keep_the_default_frame() {
+  make_case nolabel on
+  write_task_meta a canvas_group=jira
+  write_task_meta b
+  write_task_meta c
+  open_task a
+  : > "$STUB/calls"
+  open_task b
+  assert_no_regex '^(group|move) ' "$STUB/calls" "an unlabeled view was grouped with a batch view"
+  : > "$STUB/calls"
+  open_task c
+  assert_call "group --nodes term-stub-3,term-stub-4 --label Firstmate workers (home)" \
+    "unlabeled views did not form the default frame"
+  assert_no_grep 'term-stub-1' "$STUB/calls" "a batch view was gathered into the default frame"
+  assert_equals group-stub-2 "$(cat "$HOME_DIR/state/.nodeterm-canvas-group")" "recorded default frame"
+  assert_equals "group-stub-1 jira" "$(labeled_frames)" "recorded batch frames"
+  pass "no label: unlabeled views keep the home-wide default frame and never gather batch views"
+}
+
+test_stale_batch_frame_is_recreated() {
+  make_case stalelabel on
+  write_task_meta a canvas_group=jira canvas_node=term-stub-1
+  write_task_meta b canvas_group=jira
+  write_task_meta c canvas_group=old canvas_node=term-gone
+  printf 'term-stub-1 [terminal] Terminal\n' >> "$STUB/nodes"
+  printf 'group-lost\tjira\ngroup-gone\told\n' > "$HOME_DIR/state/.nodeterm-canvas-groups"
+  open_task b
+  assert_no_grep 'group-lost' "$STUB/calls" "a batch frame the canvas no longer lists was reused"
+  assert_call "group --nodes term-stub-1,term-stub-2 --label jira" "the batch's live views were not regrouped"
+  assert_equals "group-stub-1 jira" "$(labeled_frames)" "recorded batch frames after recreation"
+  pass "stale batch frame: a frame the canvas no longer lists is recreated from the batch's live views"
+}
+
+test_spawn_records_the_canvas_group() {
+  local out
+  make_case spawnlabel on
+  make_spawnable
+  out=$(spawn_task --canvas-group "jira batch") || fail "spawn with a canvas group failed: $out"
+  assert_contains "$out" "spawned $TASK" "the spawn did not report success"
+  assert_equals "jira batch" "$(sed -n 's/^canvas_group=//p' "$HOME_DIR/state/$TASK.meta")" "recorded canvas group"
+  assert_call "group --nodes term-stub-1 --label jira batch" "the spawned view did not get its batch frame"
+  pass "spawn: --canvas-group is recorded on the task and picks the view's frame"
+}
+
+test_spawn_canvas_group_off_and_refusals() {
+  local out
+  make_case labeloff off
+  make_spawnable
+  out=$(spawn_task --canvas-group jira) || fail "spawn with a canvas group and the setting off failed: $out"
+  assert_equals jira "$(sed -n 's/^canvas_group=//p' "$HOME_DIR/state/$TASK.meta")" "recorded canvas group"
+  assert_absent "$STUB/calls" "the shim was called with the setting off"
+  if out=$(in_home "$ROOT/bin/fm-spawn.sh" other-t2 "$PROJ_DIR" --mode local-only --yolo off --canvas-group $'two\nlines' 2>&1); then
+    fail "a multi-line canvas group was accepted: $out"
+  fi
+  assert_contains "$out" "canvas group label" "the malformed label refusal did not explain itself"
+  if out=$(in_home "$ROOT/bin/fm-spawn.sh" mate-t3 --secondmate --canvas-group jira 2>&1); then
+    fail "a secondmate canvas group was accepted: $out"
+  fi
+  assert_contains "$out" "--canvas-group applies only to ship and scout spawns" "the secondmate refusal did not explain itself"
+  pass "spawn: --canvas-group is recorded without contacting nodeterm when off, and refuses malformed labels and secondmates"
+}
+
 test_close_targets_only_the_recorded_node() {
   local out i
   make_case close on
@@ -327,5 +429,11 @@ fm_test_run \
   test_missing_shim_is_a_noop \
   test_grouping_reuses_one_frame \
   test_grouping_skips_closed_peers_and_regroups_a_lost_frame \
+  test_same_label_shares_one_frame \
+  test_different_labels_get_separate_frames \
+  test_unlabeled_views_keep_the_default_frame \
+  test_stale_batch_frame_is_recreated \
+  test_spawn_records_the_canvas_group \
+  test_spawn_canvas_group_off_and_refusals \
   test_close_targets_only_the_recorded_node \
   test_cleanup_closes_the_spawned_view

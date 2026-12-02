@@ -22,22 +22,44 @@
 #   fm-nodeterm-canvas.sh open <task>
 #   fm-nodeterm-canvas.sh close <task>
 #   fm-nodeterm-canvas.sh view <tmux-socket> <window-target> <viewer-session>
+#   fm-nodeterm-canvas.sh check-group <label>
 #
 # open (tmux tasks only) asks the nodeterm shim to open one terminal node in
 # the task's worktree whose command is this script's `view` verb, records the
 # returned node id as canvas_node=<id> in state/<task>.meta under the task's
-# meta lock, renames the node to the task id, and then groups it:
+# meta lock, renames the node to the task id, and then groups it.
+#
+# A task whose record carries canvas_group=<label> (bin/fm-spawn.sh
+# --canvas-group) belongs to that label's batch frame:
+#   - when state/.nodeterm-canvas-groups records a frame for <label> that the
+#     canvas still lists, the node is moved into that frame;
+#   - otherwise the node, together with this home's other recorded nodes the
+#     canvas still lists whose task carries the same label, is wrapped in a new
+#     frame labeled <label>, even when the new node is the only one, and the
+#     frame id is recorded against <label> for reuse by later spawns.
+# A task with no canvas_group= belongs to the home-wide default frame:
 #   - when state/.nodeterm-canvas-group names a frame the canvas still lists,
 #     the node is moved into that frame;
-#   - otherwise, when any other task record of this home carries a
+#   - otherwise, when any other unlabeled task record of this home carries a
 #     canvas_node= the canvas still lists, those nodes and the new one are
 #     wrapped in a new frame labeled "Firstmate workers (<home name>)", whose id
 #     is recorded in state/.nodeterm-canvas-group for reuse by later spawns;
 #   - otherwise the single node stays loose.
+# Labeled nodes are never gathered into the default frame, and a node is never
+# gathered into another label's frame.
+# state/.nodeterm-canvas-groups holds one "<frame-id><TAB><label>" line per
+# label; recording a frame drops the label's previous line and every line whose
+# frame the canvas no longer lists.
 # After a move or a new frame, the frame is arranged. Grouping runs under the
 # home lock state/.nodeterm-canvas.lock so two concurrent spawns cannot both
 # create a frame. It never moves, groups, or closes a node this home did not
 # record.
+#
+# check-group exits 0 when <label> is a usable canvas group label and 1, with
+# one error line, when it is not: a label must be 1-80 characters, contain a
+# non-space character, and contain no control character such as a newline or
+# tab. bin/fm-spawn.sh calls it to validate --canvas-group; it never contacts
+# nodeterm.
 #
 # Each open-terminal and group call carries a fresh --request-id. A call that
 # outlives its 10-second bound may still take effect in the app, so its note
@@ -64,7 +86,8 @@
 # to 300 seconds.
 #
 # Exit status: 0 on success, when off, and on every best-effort failure; 2 on a
-# usage error. view exits non-zero when it cannot build the viewer session.
+# usage error. view exits non-zero when it cannot build the viewer session, and
+# check-group exits 1 on an unusable label.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -75,6 +98,8 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 
 CANVAS_CONFIG="$CONFIG/nodeterm-canvas"
 CANVAS_GROUP_FILE="$STATE/.nodeterm-canvas-group"
+CANVAS_GROUPS_FILE="$STATE/.nodeterm-canvas-groups"
+CANVAS_LABEL_MAX=80
 CANVAS_LOCK="$STATE/.nodeterm-canvas.lock"
 CALL_TIMEOUT=10
 CLOSE_TIMEOUT=300
@@ -83,7 +108,7 @@ CLOSE_TIMEOUT=300
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 
 usage() {
-  echo "usage: fm-nodeterm-canvas.sh open <task> | close <task> | view <tmux-socket> <window-target> <viewer-session>" >&2
+  echo "usage: fm-nodeterm-canvas.sh open <task> | close <task> | view <tmux-socket> <window-target> <viewer-session> | check-group <label>" >&2
   exit 2
 }
 
@@ -101,6 +126,12 @@ valid_task() {
 
 valid_node_id() {
   case "$1" in ''|*[!A-Za-z0-9._:-]*) return 1 ;; esac
+}
+
+valid_group_label() {
+  case "$1" in *[[:cntrl:]]*) return 1 ;; esac
+  case "$1" in *[![:space:]]*) ;; *) return 1 ;; esac
+  [ "${#1}" -le "$CANVAS_LABEL_MAX" ]
 }
 
 meta_value() {  # <meta> <key>: the last value recorded for <key>
@@ -194,35 +225,79 @@ home_label() {
   printf 'Firstmate workers (%s)\n' "${name:-firstmate}"
 }
 
-# group_new_node <task> <node>: move the node into this home's frame, or create
-# the frame from this home's other live recorded nodes.
+# labeled_frame <label>: the frame recorded for <label>, if any.
+labeled_frame() {
+  [ -r "$CANVAS_GROUPS_FILE" ] || return 0
+  FM_CANVAS_LABEL=$1 awk -F '\t' '$2 == ENVIRON["FM_CANVAS_LABEL"] { f = $1 } END { if (f != "") print f }' "$CANVAS_GROUPS_FILE" 2>/dev/null
+}
+
+# record_labeled_frame <label> <frame> <live>: record <frame> for <label>,
+# dropping its previous line and every line whose frame <live> no longer lists.
+record_labeled_frame() {
+  local label=$1 frame=$2 live=$3 tmp
+  tmp="$CANVAS_GROUPS_FILE.tmp.$$"
+  if ! {
+    if [ -r "$CANVAS_GROUPS_FILE" ]; then
+      FM_CANVAS_LABEL=$label FM_CANVAS_LIVE=$live awk -F '\t' '
+        BEGIN { n = split(ENVIRON["FM_CANVAS_LIVE"], ids, "\n"); for (i = 1; i <= n; i++) live[ids[i]] = 1 }
+        $2 != ENVIRON["FM_CANVAS_LABEL"] && ($1 in live)
+      ' "$CANVAS_GROUPS_FILE"
+    fi
+    printf '%s\t%s\n' "$frame" "$label"
+  } > "$tmp" || ! mv -f "$tmp" "$CANVAS_GROUPS_FILE"; then
+    rm -f "$tmp"
+    note "could not record frame $frame for canvas group $label"
+  fi
+}
+
+# live_peers <task> <node> <label> <live>: "id,id," of this home's other
+# recorded nodes that <live> lists and whose task carries canvas group <label>
+# (empty <label>: no canvas group).
+live_peers() {
+  local task=$1 node=$2 label=$3 live=$4 meta other peers=''
+  for meta in "$STATE"/*.meta; do
+    [ -f "$meta" ] || continue
+    [ "$meta" != "$STATE/$task.meta" ] || continue
+    [ "$(meta_value "$meta" canvas_group)" = "$label" ] || continue
+    other=$(meta_value "$meta" canvas_node)
+    if [ -z "$other" ] || [ "$other" = "$node" ] || ! valid_node_id "$other"; then
+      continue
+    fi
+    printf '%s\n' "$live" | grep -Fqx -- "$other" || continue
+    peers="$peers$other,"
+  done
+  printf '%s' "$peers"
+}
+
+# group_new_node <task> <node> <label>: move the node into its frame - the
+# <label> batch frame, or this home's default frame when <label> is empty - or
+# create that frame from the node and its live peers.
 group_new_node() {
-  local task=$1 node=$2 live frame='' meta other peers='' rid rc
+  local task=$1 node=$2 label=$3 live frame='' peers frame_label rid rc
   shim list || { shim_note "could not list canvas nodes; $node left ungrouped"; return 0; }
   live=$(printf '%s\n' "$SHIM_OUT" | awk 'NF { print $1 }')
-  [ ! -r "$CANVAS_GROUP_FILE" ] || read -r frame < "$CANVAS_GROUP_FILE" || true
+  if [ -n "$label" ]; then
+    frame=$(labeled_frame "$label")
+  else
+    [ ! -r "$CANVAS_GROUP_FILE" ] || read -r frame < "$CANVAS_GROUP_FILE" || true
+  fi
   if [ -n "$frame" ] && valid_node_id "$frame" && printf '%s\n' "$live" | grep -Fqx -- "$frame"; then
     if ! shim move --nodes "$node" --group "$frame"; then
       shim_note "could not move $node into frame $frame"
       return 0
     fi
   else
-    for meta in "$STATE"/*.meta; do
-      [ -f "$meta" ] || continue
-      [ "$meta" != "$STATE/$task.meta" ] || continue
-      other=$(meta_value "$meta" canvas_node)
-      if [ -z "$other" ] || [ "$other" = "$node" ] || ! valid_node_id "$other"; then
-        continue
-      fi
-      printf '%s\n' "$live" | grep -Fqx -- "$other" || continue
-      peers="$peers$other,"
-    done
-    if [ -z "$peers" ]; then
+    peers=$(live_peers "$task" "$node" "$label" "$live")
+    if [ -n "$label" ]; then
+      frame_label=$label
+    elif [ -n "$peers" ]; then
+      frame_label=$(home_label)
+    else
       rm -f "$CANVAS_GROUP_FILE"
       return 0
     fi
     rid=$(request_id group "$task")
-    shim group --nodes "$peers$node" --label "$(home_label)" --request-id "$rid"
+    shim group --nodes "$peers$node" --label "$frame_label" --request-id "$rid"
     rc=$?
     if [ "$rc" -ne 0 ]; then
       shim_fail_note "$rc" "$rid" "a frame grouping $peers$node" "could not group $peers$node"
@@ -233,14 +308,18 @@ group_new_node() {
       note "group reply named no frame: $(printf '%s' "$SHIM_OUT" | head -n 1)"
       return 0
     fi
-    printf '%s\n' "$frame" > "$CANVAS_GROUP_FILE"
+    if [ -n "$label" ]; then
+      record_labeled_frame "$label" "$frame" "$live"
+    else
+      printf '%s\n' "$frame" > "$CANVAS_GROUP_FILE"
+    fi
   fi
   shim arrange --group "$frame" || shim_note "could not arrange frame $frame"
   return 0
 }
 
 cmd_open() {
-  local task=$1 meta kind backend window wt socket viewer cmd node rc rid
+  local task=$1 meta kind backend window wt socket viewer cmd node rc rid label
   valid_task "$task" || usage
   canvas_enabled || return 0
   meta="$STATE/$task.meta"
@@ -261,6 +340,7 @@ cmd_open() {
   fi
   window=$(meta_value "$meta" window)
   wt=$(meta_value "$meta" worktree)
+  label=$(meta_value "$meta" canvas_group)
   [ -n "$window" ] || { note "task $task records no window"; return 0; }
   if ! SHIM=$(resolve_shim); then
     note "nodeterm shim not found; $task runs without a canvas view"
@@ -293,13 +373,17 @@ cmd_open() {
     note "opened $node for $task but could not record it; close it on the canvas when $task is cleaned up"
   fi
   shim rename --node "$node" --title "$task" || shim_note "could not title $node"
+  if [ -n "$label" ] && ! valid_group_label "$label"; then
+    note "ignoring malformed canvas group label for $task; $node left ungrouped"
+    return 0
+  fi
   # shellcheck source=bin/fm-wake-lib.sh
   declare -F fm_lock_acquire_wait_max >/dev/null || . "$SCRIPT_DIR/fm-wake-lib.sh" || return 0
   if ! fm_lock_acquire_wait_max "$CANVAS_LOCK" "$CALL_TIMEOUT"; then
     note "canvas grouping is busy; $node left ungrouped"
     return 0
   fi
-  group_new_node "$task" "$node"
+  group_new_node "$task" "$node" "$label"
   fm_lock_release "$CANVAS_LOCK"
   return 0
 }
@@ -351,6 +435,13 @@ case "$verb" in
   open) [ "$#" -eq 1 ] || usage; cmd_open "$1" ;;
   close) [ "$#" -eq 1 ] || usage; cmd_close "$1" ;;
   view) [ "$#" -eq 3 ] || usage; cmd_view "$1" "$2" "$3" ;;
+  check-group)
+    [ "$#" -eq 1 ] || usage
+    valid_group_label "$1" || {
+      echo "error: a canvas group label must be 1-$CANVAS_LABEL_MAX characters with a non-space character and no control characters" >&2
+      exit 1
+    }
+    ;;
   *) usage ;;
 esac
 exit 0

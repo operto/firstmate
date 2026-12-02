@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Spawn a direct report: a crewmate in a treehouse or Orca worktree, or a
 # secondmate in its isolated firstmate home.
-# Usage: fm-spawn.sh <task-id> <project-dir> --mode <no-mistakes|direct-PR|local-only> --yolo <on|off> [--branch-prefix <prefix>] [--base-branch <branch>] [--closes <issue>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--herdr-resume-lock-wait]
-#        fm-spawn.sh <task-id> <project-dir> --scout [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--herdr-resume-lock-wait]
+# Usage: fm-spawn.sh <task-id> <project-dir> --mode <no-mistakes|direct-PR|local-only> --yolo <on|off> [--branch-prefix <prefix>] [--base-branch <branch>] [--closes <issue>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--canvas-group <label>] [--herdr-resume-lock-wait]
+#        fm-spawn.sh <task-id> <project-dir> --scout [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--canvas-group <label>] [--herdr-resume-lock-wait]
 #        fm-spawn.sh <task-id> [<firstmate-home>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--backend <name>] --secondmate
 #   --mode and --yolo are this task's delivery contract, REQUIRED for every ship
 #   spawn and refused on --scout and --secondmate spawns. Firstmate resolves both
@@ -60,6 +60,12 @@
 #   base_branch= in state/<id>.meta, which a relaunch reuses and later review and
 #   cleanup read; it is refused on secondmates and relaunches, and without it
 #   nothing changes.
+#   --canvas-group is the optional batch label for an opted-in home's nodeterm
+#   canvas views (docs/configuration.md "Canvas worker views"): every ship or
+#   scout spawned with the same label shares one canvas frame named by it. It is
+#   checked by bin/fm-nodeterm-canvas.sh check-group, recorded as canvas_group=
+#   in state/<id>.meta, and refused on secondmates and relaunches; without
+#   config/nodeterm-canvas it is only recorded and nodeterm is never contacted.
 #   --closes is the optional issue number a no-mistakes ship fixes, stated by the
 #   caller and never inferred. It must agree with the brief's `closes=` token on
 #   the Delivery contract line (bin/fm-brief.sh --closes writes one), is recorded
@@ -404,7 +410,7 @@
 # Batch dispatch: pass one or more `id=repo` pairs instead of a single <id> <project>, e.g.
 #     fm-spawn.sh fix-a-k3=projects/foo add-b-q7=projects/bar [--scout]
 #   Each pair re-execs this script in single-task mode, so the single path stays the only
-#   source of truth; shared --scout/--harness/--model/--effort/--backend/--mode/--yolo
+#   source of truth; shared --scout/--harness/--model/--effort/--backend/--mode/--yolo/--canvas-group
 #   applies to every pair. A ship batch therefore carries one delivery contract, and each
 #   pair still checks it against its own brief; a batch spanning modes is two invocations.
 #   If config/crew-dispatch.json exists, shared --harness is required for crewmate
@@ -1037,6 +1043,8 @@ UPSTREAM_CONSENT=
 UPSTREAM_CONSENT_SET=0
 CLOSES=
 CLOSES_SET=0
+CANVAS_GROUP=
+CANVAS_GROUP_SET=0
 TRACEPARENT_SET=0
 ACCOUNT_ARG=
 ACCOUNT_SET=0
@@ -1099,6 +1107,10 @@ for a in "$@"; do
     closes)
       CLOSES=$a
       CLOSES_SET=1
+      ;;
+    canvas-group)
+      CANVAS_GROUP=$a
+      CANVAS_GROUP_SET=1
       ;;
     traceparent)
       TRACEPARENT_ARG=$a
@@ -1175,6 +1187,11 @@ for a in "$@"; do
   --closes=*)
     CLOSES=${a#--closes=}
     CLOSES_SET=1
+    ;;
+  --canvas-group) want_value="canvas-group" ;;
+  --canvas-group=*)
+    CANVAS_GROUP=${a#--canvas-group=}
+    CANVAS_GROUP_SET=1
     ;;
   --upstream-consent) want_value="upstream-consent" ;;
   --upstream-consent=*)
@@ -1310,6 +1327,10 @@ if [ "$RELAUNCH" -eq 1 ]; then
     echo "error: --relaunch reuses the task's recorded linked issue; --closes cannot override it" >&2
     exit 1
   }
+  [ "$CANVAS_GROUP_SET" -eq 0 ] || {
+    echo "error: --relaunch reuses the task's recorded canvas group; --canvas-group cannot override it" >&2
+    exit 1
+  }
 else
   # Delivery contract (AGENTS.md section 7). A ship task's mode and yolo are
   # firstmate's per-task decision, so they are required and closed-set validated
@@ -1379,6 +1400,13 @@ else
       echo "error: --closes applies only to ship spawns; a scout publishes nothing and a secondmate records no delivery contract" >&2
       exit 1
     }
+  fi
+  if [ "$CANVAS_GROUP_SET" -eq 1 ]; then
+    [ "$KIND" != secondmate ] || {
+      echo "error: --canvas-group applies only to ship and scout spawns; a secondmate gets no canvas view" >&2
+      exit 1
+    }
+    "$SCRIPT_DIR/fm-nodeterm-canvas.sh" check-group "$CANVAS_GROUP" || exit 1
   fi
 fi
 
@@ -2222,6 +2250,7 @@ if [ "${#POS[@]}" -gt 0 ] && [ "${POS[0]}" != "$idpart" ] && case "$idpart" in *
   [ "$BASE_BRANCH_SET" -eq 0 ] || shared_args+=(--base-branch "$BASE_BRANCH")
   [ "$HERDR_RESUME_LOCK_WAIT" -eq 0 ] || shared_args+=(--herdr-resume-lock-wait)
   [ "$ACCOUNT_SET" -eq 0 ] || shared_args+=(--account "$ACCOUNT_ARG")
+  [ "$CANVAS_GROUP_SET" -eq 0 ] || shared_args+=(--canvas-group "$CANVAS_GROUP")
   for pair in "${POS[@]}"; do
     case "$pair" in
     *=*) : ;;
@@ -7413,6 +7442,7 @@ preserve_relaunch_meta() {
   echo "model=${MODEL:-default}"
   echo "effort=${EFFORT:-default}"
   [ -z "$DISPATCH_OVERRIDE" ] || printf 'dispatch_override=%s\n' "$DISPATCH_OVERRIDE"
+  [ -z "$CANVAS_GROUP" ] || printf 'canvas_group=%s\n' "$CANVAS_GROUP"
   # The detected OpenCode major, recorded so fm-control sends the exit key this
   # agent's TUI understands. Written only when a version was resolved, so a
   # non-opencode or undetectable task record stays byte-identical.
