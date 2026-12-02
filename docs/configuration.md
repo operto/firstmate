@@ -11,7 +11,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend) and [harness support](#harness-support) |
 | Worker permissions, accounts, or environment | [Codex approval review](#codex-automatic-approval-review), [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [Codex permission mode](#codex-permission-mode-configcodex-permission-mode), [persistent managed-policy failover](#persistent-managed-policy-failover), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [several Claude accounts](#several-claude-accounts-configclaude-accounts), [several Codex accounts](#several-codex-accounts-configcodex-accounts), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist), and its [Orca environment source](#orca-environment-source-configlaunch-env-tmux-session) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), [startup memory budget](#startup-memory-budget-configstartup-memory-budget), and [stow guard](#stow-guard-configstow-guard) |
-| Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), and [Calm preference](#calm-preference-configcalm) |
+| Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), [Calm preference](#calm-preference-configcalm), and [canvas worker views](#canvas-worker-views-confignodeterm-canvas) |
 | Persistent secondmates | [Secondmate routes](#secondmate-routes-datasecondmatesmd) |
 | Review bots on owned GitHub pull requests | [Contribution review bots](#contribution-review-bots-configcontribution-review-bots) |
 | Stopping idle workers while a PR awaits review, and cleanup on merge | [Park on review](#park-on-review) |
@@ -658,6 +658,7 @@ Task meta records `backend=` only for a non-default backend; an absent `backend=
 
 - A tern task additionally records `tern_session_id=`, `tern_tab_id=`, and `tern_block_id=`.
 - For hc endpoint fields and automatic-selection provenance, see [Task shape and metadata](hc-backend.md#task-shape-and-metadata).
+- A task with a nodeterm canvas view additionally records `canvas_node=`; see [Canvas worker views](#canvas-worker-views-confignodeterm-canvas).
 
 ### Task selectors
 
@@ -723,6 +724,19 @@ tern uses one home-tagged session named `fm-<hometag>` (or `FM_TERN_SESSION` in 
 The caller-facing endpoint is `<session-id>:<block-id>`; tab titles are `fm-<hometag>-<id>`; ids are 64-bit integers and must keep full precision.
 Test cleanup must use the guarded path in [`docs/tern-backend.md`](tern-backend.md#current-operation-and-safety) and only sessions named `fm-test-*`.
 `config/backend` is inherited into secondmate homes under the primary-authoritative contract owned by [`secondmate-provisioning`](../.agents/skills/secondmate-provisioning/SKILL.md).
+
+## Canvas worker views (config/nodeterm-canvas)
+
+The optional local, gitignored `config/nodeterm-canvas` presence flag opts a home that runs inside the nodeterm desktop canvas app into showing each spawned worker as a visible canvas node.
+It is a visibility layer, not a runtime backend: the worker still runs on its real backend, and supervision, monitoring, steering, and cleanup keep using that backend unchanged.
+With the flag present, every fresh ship or scout spawn on the tmux backend also opens one nodeterm terminal node titled with the task id and attached read/write to that worker's own tmux window, and records the node id as `canvas_node=` in the task's metadata.
+While more than one such node is open, the home keeps them in one canvas frame labeled `Firstmate workers (<home folder name>)`, created when the second view opens and reused for later ones.
+Cleanup asks nodeterm to close only the node the task's own record names, so nodeterm's confirmation dialog appears; nodes this home did not open are never moved, grouped, or closed.
+The flag is best-effort: a missing or unreachable nodeterm shim, a refusal, or another backend prints one note line and the spawn continues unchanged.
+A shim call that gets no reply within its bound may still take effect, so its note says the node may still appear on the canvas and names the call's request id.
+With the file absent, spawn and cleanup never contact nodeterm.
+The flag takes effect on the next spawn, applies to neither relaunches nor secondmates, and is a home-local preference that is not inherited by secondmate homes.
+[`bin/fm-nodeterm-canvas.sh`](../bin/fm-nodeterm-canvas.sh)'s header owns the shim lookup, the attach mechanics, the grouping procedure, and its environment overrides.
 
 ## Away-mode supervisor backend (FM_SUPERVISOR_BACKEND / FM_SUPERVISOR_TARGET)
 

@@ -8371,4 +8371,8 @@ SPAWN_ACCOUNT=
 # Opt-in Herdr project groups (docs/herdr-backend.md "Project groups") tag the
 # new endpoint now rather than at the next watcher poll; off costs one file test.
 [ ! -e "$CONFIG/herdr-project-groups" ] || [ "$BACKEND" != herdr ] || FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG "$SCRIPT_DIR/fm-herdr-groups.sh" sync "$ID" || true
+# Opt-in nodeterm canvas views (docs/configuration.md "Canvas worker views")
+# open a visible node attached to a fresh ship or scout; best-effort, and off
+# costs one file test.
+[ ! -e "$CONFIG/nodeterm-canvas" ] || [ "$RELAUNCH" -eq 1 ] || [ "$KIND" = secondmate ] || FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG "$SCRIPT_DIR/fm-nodeterm-canvas.sh" open "$ID" </dev/null || true
 echo "spawned $ID harness=$HARNESS kind=$KIND$SPAWN_DELIVERY window=$META_WINDOW worktree=$WT$SPAWN_ACCOUNT"
