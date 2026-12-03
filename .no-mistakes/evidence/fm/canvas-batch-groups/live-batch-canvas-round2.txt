@@ -1,0 +1,52 @@
+== ROUND 2 shim calls (second batch 'Plugin skills', then unlabeled plugin-a2) ==
+open-terminal --cwd ~/.treehouse/sample-0ff6e4/5/sample --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '$LAB/tmux/tmux-501/fm-lab' 'primary:fm-plugin-b1' 'fm-canvas-plugin-b1'
+rename --node term-stub-6 --title plugin-b1
+list
+group --nodes term-stub-6 --label Plugin skills
+arrange --group group-stub-2
+open-terminal --cwd ~/.treehouse/sample-0ff6e4/6/sample --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '$LAB/tmux/tmux-501/fm-lab' 'primary:fm-plugin-b2' 'fm-canvas-plugin-b2'
+rename --node term-stub-8 --title plugin-b2
+list
+move --nodes term-stub-8 --group group-stub-2
+arrange --group group-stub-2
+open-terminal --cwd ~/.treehouse/sample-0ff6e4/7/sample --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '$LAB/tmux/tmux-501/fm-lab' 'primary:fm-plugin-a2' 'fm-canvas-plugin-a2'
+rename --node term-stub-9 --title plugin-a2
+list
+group --nodes term-stub-5,term-stub-9 --label Firstmate workers (fm-lab.juh7JO)
+arrange --group group-stub-3
+
+== canvas nodes/frames ==
+term-stub-1 [terminal] Terminal
+group-stub-1 [group] frame
+term-stub-3 [terminal] Terminal
+term-stub-4 [terminal] Terminal
+term-stub-5 [terminal] Terminal
+term-stub-6 [terminal] Terminal
+group-stub-2 [group] frame
+term-stub-8 [terminal] Terminal
+term-stub-9 [terminal] Terminal
+group-stub-3 [group] frame
+
+== state/.nodeterm-canvas-groups ==
+group-stub-1^IJira batch: OPN1 sprint
+group-stub-2^IPlugin skills
+
+== state/.nodeterm-canvas-group (default frame) ==
+group-stub-3
+== plugin-b1.meta ==
+canvas_group=Plugin skills
+canvas_node=term-stub-6
+== plugin-b2.meta ==
+canvas_group=Plugin skills
+canvas_node=term-stub-8
+== plugin-a2.meta ==
+canvas_node=term-stub-9
+
+== refusals ==
+error: a canvas group label must be 1-80 characters with a non-space character and no control characters
+bad rc=1
+error: a canvas group label must be 1-80 characters with a non-space character and no control characters
+blank rc=1
+error: --relaunch reuses the task's recorded canvas group; --canvas-group cannot override it
+relaunch rc=1
+bad-1 meta exists? no

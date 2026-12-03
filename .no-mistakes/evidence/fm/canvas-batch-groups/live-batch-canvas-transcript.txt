@@ -1,0 +1,48 @@
+== shim calls (in order) ==
+open-terminal --cwd ~/.treehouse/sample-0ff6e4/1/sample --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '$LAB/tmux/tmux-501/fm-lab' 'primary:fm-jira-101' 'fm-canvas-jira-101'
+rename --node term-stub-1 --title jira-101
+list
+group --nodes term-stub-1 --label Jira batch: OPN1 sprint
+arrange --group group-stub-1
+open-terminal --cwd ~/.treehouse/sample-0ff6e4/2/sample --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '$LAB/tmux/tmux-501/fm-lab' 'primary:fm-jira-102' 'fm-canvas-jira-102'
+rename --node term-stub-3 --title jira-102
+list
+move --nodes term-stub-3 --group group-stub-1
+arrange --group group-stub-1
+open-terminal --cwd ~/.treehouse/sample-0ff6e4/3/sample --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '$LAB/tmux/tmux-501/fm-lab' 'primary:fm-jira-103' 'fm-canvas-jira-103'
+rename --node term-stub-4 --title jira-103
+list
+move --nodes term-stub-4 --group group-stub-1
+arrange --group group-stub-1
+open-terminal --cwd ~/.treehouse/sample-0ff6e4/4/sample --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '$LAB/tmux/tmux-501/fm-lab' 'primary:fm-plugin-a1' 'fm-canvas-plugin-a1'
+rename --node term-stub-5 --title plugin-a1
+list
+
+== canvas nodes/frames the stub canvas lists ==
+term-stub-1 [terminal] Terminal
+group-stub-1 [group] frame
+term-stub-3 [terminal] Terminal
+term-stub-4 [terminal] Terminal
+term-stub-5 [terminal] Terminal
+
+== state/.nodeterm-canvas-groups (frame<TAB>label) ==
+group-stub-1^IJira batch: OPN1 sprint
+
+== state/.nodeterm-canvas-group (default frame) ==
+cat: /private/tmp/fm-lab.juh7JO/state/.nodeterm-canvas-group: No such file or directory
+
+== jira-101.meta canvas keys ==
+window=primary:fm-jira-101
+canvas_group=Jira batch: OPN1 sprint
+canvas_node=term-stub-1
+== jira-102.meta canvas keys ==
+window=primary:fm-jira-102
+canvas_group=Jira batch: OPN1 sprint
+canvas_node=term-stub-3
+== jira-103.meta canvas keys ==
+window=primary:fm-jira-103
+canvas_group=Jira batch: OPN1 sprint
+canvas_node=term-stub-4
+== plugin-a1.meta canvas keys ==
+window=primary:fm-plugin-a1
+canvas_node=term-stub-5
