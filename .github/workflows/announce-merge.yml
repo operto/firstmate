@@ -1,0 +1,28 @@
+name: Announce merge
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: announce-merge-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    name: Announce merge in Slack
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Post to Slack
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL: ${{ secrets.SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL }}
+          EVENT_BEFORE: ${{ github.event.before }}
+          EVENT_AFTER: ${{ github.sha }}
+        run: bin/fm-announce-merge.sh announce
