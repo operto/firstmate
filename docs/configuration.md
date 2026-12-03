@@ -658,7 +658,7 @@ Task meta records `backend=` only for a non-default backend; an absent `backend=
 
 - A tern task additionally records `tern_session_id=`, `tern_tab_id=`, and `tern_block_id=`.
 - For hc endpoint fields and automatic-selection provenance, see [Task shape and metadata](hc-backend.md#task-shape-and-metadata).
-- A task with a nodeterm canvas view additionally records `canvas_node=`; see [Canvas worker views](#canvas-worker-views-confignodeterm-canvas).
+- A task with a nodeterm canvas view additionally records `canvas_node=`, and a task spawned with a canvas batch label records `canvas_group=`; see [Canvas worker views](#canvas-worker-views-confignodeterm-canvas).
 
 ### Task selectors
 
@@ -730,11 +730,14 @@ Test cleanup must use the guarded path in [`docs/tern-backend.md`](tern-backend.
 The optional local, gitignored `config/nodeterm-canvas` presence flag opts a home that runs inside the nodeterm desktop canvas app into showing each spawned worker as a visible canvas node.
 It is a visibility layer, not a runtime backend: the worker still runs on its real backend, and supervision, monitoring, steering, and cleanup keep using that backend unchanged.
 With the flag present, every fresh ship or scout spawn on the tmux backend also opens one nodeterm terminal node titled with the task id and attached read/write to that worker's own tmux window, and records the node id as `canvas_node=` in the task's metadata.
-While more than one such node is open, the home keeps them in one canvas frame labeled `Firstmate workers (<home folder name>)`, created when the second view opens and reused for later ones.
+While more than one such node without a batch label is open, the home keeps them in one canvas frame labeled `Firstmate workers (<home folder name>)`, created when the second view opens and reused for later ones.
+A ship or scout spawned with `bin/fm-spawn.sh --canvas-group "<label>"`, which a batch spawn passes to every pair, records `canvas_group=<label>` in its metadata and goes to that label's own frame instead, named by the label and created as soon as its first view opens.
+Every view with the same label shares that frame, different labels get different frames, and labeled views are never gathered into the default frame.
+A recorded frame the canvas no longer lists is recreated from the views still open, and spawns without a label keep the default frame behavior unchanged.
 Cleanup asks nodeterm to close only the node the task's own record names, so nodeterm's confirmation dialog appears; nodes this home did not open are never moved, grouped, or closed.
 The flag is best-effort: a missing or unreachable nodeterm shim, a refusal, or another backend prints one note line and the spawn continues unchanged.
 A shim call that gets no reply within its bound may still take effect, so its note says the node may still appear on the canvas and names the call's request id.
-With the file absent, spawn and cleanup never contact nodeterm.
+With the file absent, spawn and cleanup never contact nodeterm, and a `--canvas-group` label is only recorded.
 The flag takes effect on the next spawn, applies to neither relaunches nor secondmates, and is a home-local preference that is not inherited by secondmate homes.
 [`bin/fm-nodeterm-canvas.sh`](../bin/fm-nodeterm-canvas.sh)'s header owns the shim lookup, the attach mechanics, the grouping procedure, and its environment overrides.
 
