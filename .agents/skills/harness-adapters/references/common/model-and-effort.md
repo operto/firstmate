@@ -9,9 +9,25 @@ Add `references/common/dispatch.md` for configured profile precedence.
 The tool reference records verified flags, accepted values, omission behavior, and discovery for pane-backed launches.
 For T3 Code, resolve both axes through the [provider catalog contract](../../../../../docs/t3code-backend.md#provider-instances-and-models) before selecting a profile.
 
-Effort precedence is a per-task captain instruction, then applicable dispatch profile or secondmate pin, then the fallback below.
+Each axis resolves separately: a per-task captain instruction, then the applicable dispatch profile or secondmate pin, then that axis's fallback below.
 Never replace either higher-precedence value.
-Use the fallback only when neither specifies effort.
+Use a fallback only for an axis neither specifies.
+
+### Task-fit model fallback
+
+When neither names a model for a crewmate or scout, choose one by the job before launch instead of accepting the harness's default, and pass it as `--model`.
+Pick among the reasoning classes the selected harness currently offers:
+
+- its strongest class for ambiguous investigation, design, security triage, or multi-file architecture;
+- a mid class for ordinary feature and bug work;
+- a lighter, cheaper class for small, well-specified, mechanical changes.
+
+Establish those classes from the tool reference's discovery surface; a mapping a tool reference records is an example, never a substitute for current discovery.
+Omit `--model`, leaving the harness default, only when the harness offers no such choice or discovery cannot establish one, and say so.
+A secondmate has no single job to fit, so its model comes only from its pin or the harness default.
+Whenever a launch is reported to the captain, name the model chosen for that worker.
+
+### Effort fallback
 
 Use `low` for well-understood work with an explicit bounded path and `xhigh` for ambiguous investigation or design.
 Choose intermediate levels as complexity, uncertainty, blast radius, or open-ended reasoning rises.
