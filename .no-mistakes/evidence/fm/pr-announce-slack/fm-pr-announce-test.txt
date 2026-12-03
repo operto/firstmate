@@ -1,0 +1,9 @@
+1..7
+ok - an unconfigured home refuses every command and gains no records
+ok - config validates keys and values and prints them back
+ok - a batch reports waiting members until every member has a result
+ok - a finished batch lists only its open unapproved PRs to post
+ok - an unreadable PR refuses the whole listing
+ok - a solo task posts once and a posted batch is not announced again
+ok - premature posting, unsafe names, bad URLs, and corrupt records are refused
+FM_TEST_COMPLETE
