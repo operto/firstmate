@@ -659,7 +659,7 @@ Task meta records `backend=` only for a non-default backend; an absent `backend=
 
 - A tern task additionally records `tern_session_id=`, `tern_tab_id=`, and `tern_block_id=`.
 - For hc endpoint fields and automatic-selection provenance, see [Task shape and metadata](hc-backend.md#task-shape-and-metadata).
-- A task with a nodeterm canvas view additionally records `canvas_node=`, and a task spawned with a canvas batch label records `canvas_group=`; see [Canvas worker views](#canvas-worker-views-confignodeterm-canvas).
+- A task with a nodeterm canvas view additionally records `canvas_node=`, `canvas_label=`, and `canvas_title=`, and a task spawned with a canvas batch label records `canvas_group=`; see [Canvas worker views](#canvas-worker-views-confignodeterm-canvas).
 
 ### Task selectors
 
