@@ -563,6 +563,23 @@ test_recorded_dispatch_selection_leaves_unset_effort_unbound() {
   pass "an effort the clear selection leaves unset is not bound"
 }
 
+test_recorded_dispatch_selection_leaves_unset_model_unbound() {
+  local rec id out status
+  id=profile-selected-model-fallback-z13
+  rec=$(make_spawn_case profile-selected-model-fallback claude "$id")
+  read_case_record "$rec"
+  enable_dispatch_profile "$HOME_DIR"
+  record_dispatch "$HOME_DIR" "$id" clear codex '' high
+
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
+    "$id" "$PROJ_DIR" --harness codex --model gpt-5 --effort high)
+  status=$?
+  expect_code 0 "$status" "a task-fit model beside a selection with no model should launch: $out"
+  assert_meta_profile "$HOME_DIR/state/$id.meta" codex gpt-5 high
+  assert_no_grep 'dispatch_override=' "$HOME_DIR/state/$id.meta" "the documented task-fit model fallback should need no override"
+  pass "a model the clear selection leaves unset is not bound"
+}
+
 # A raw command keeps its own options, so matching --harness/--model/--effort
 # beside it proves nothing about what the worker runs.
 test_recorded_dispatch_selection_refuses_raw_launch_without_override() {
@@ -3036,6 +3053,7 @@ test_recorded_dispatch_selection_refuses_conflicting_flags
 test_recorded_dispatch_selection_allows_matching_flags
 test_recorded_dispatch_selection_allows_recorded_override
 test_recorded_dispatch_selection_leaves_unset_effort_unbound
+test_recorded_dispatch_selection_leaves_unset_model_unbound
 test_recorded_dispatch_selection_refuses_raw_launch_without_override
 test_active_dispatch_without_task_record_is_refused
 test_batch_checks_each_task_against_its_own_record

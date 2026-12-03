@@ -13,6 +13,7 @@ These command-line and terminal facts apply to pane-backed sessions; for T3 Code
 | Interrupt | Single Escape. |
 | Skill | `/<skill>`, for example `/no-mistakes`. |
 | Model | `--model <model>`; discover through the interactive `/model` picker, with alias or full-name shape documented by `claude --help`. |
+| Task-fit example | For the [task-fit model fallback](../common/model-and-effort.md#task-fit-model-fallback), the aliases accepted on 2.1.335 map as `fable` for the strongest class, `opus` for the mid class, and `sonnet` or `haiku` for the lighter class. |
 | Effort | `--effort <low\|medium\|high\|xhigh\|max>`, verified on 2.1.196. |
 | Permissions | See [`Claude permission mode`](../../../../../docs/configuration.md#claude-permission-mode-configclaude-permission-mode) and [`persistent failover`](../../../../../docs/configuration.md#persistent-managed-policy-failover); the `auto` launch shape was verified on 2.1.269. |
 
