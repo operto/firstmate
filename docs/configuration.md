@@ -11,7 +11,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend) and [harness support](#harness-support) |
 | Worker permissions, accounts, or environment | [Codex approval review](#codex-automatic-approval-review), [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [Codex permission mode](#codex-permission-mode-configcodex-permission-mode), [persistent managed-policy failover](#persistent-managed-policy-failover), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [several Claude accounts](#several-claude-accounts-configclaude-accounts), [several Codex accounts](#several-codex-accounts-configcodex-accounts), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist), and its [Orca environment source](#orca-environment-source-configlaunch-env-tmux-session) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), [startup memory budget](#startup-memory-budget-configstartup-memory-budget), and [stow guard](#stow-guard-configstow-guard) |
-| Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), [Calm preference](#calm-preference-configcalm), and [canvas worker views](#canvas-worker-views-confignodeterm-canvas) |
+| Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), [Calm preference](#calm-preference-configcalm), [canvas worker views](#canvas-worker-views-confignodeterm-canvas), and the [Claude worker status line](#claude-worker-status-line-configclaude-statusline-off) |
 | Persistent secondmates | [Secondmate routes](#secondmate-routes-datasecondmatesmd) |
 | Review bots on owned GitHub pull requests | [Contribution review bots](#contribution-review-bots-configcontribution-review-bots) |
 | Posting ready PRs to a team review channel | [PR announcements](#pr-announcements-configpr-announce) |
@@ -2144,6 +2144,16 @@ A repository whose config sets `core.hooksPath` to the empty string runs no proj
 When stripping is enabled, the hooks directory is read-only, so a hook manager run inside a fleet pane (lefthook's npm postinstall, `pre-commit install`) fails instead of displacing the strip; install a project's hooks from outside the pane, where the wrappers chain them.
 The flag is a home-wide attribution choice, so it is inherited into secondmate homes under the [`secondmate-provisioning`](../.agents/skills/secondmate-provisioning/SKILL.md) inherited-local-material contract and a secondmate's own workers keep AI trailers too.
 Per-machine Cursor `cli-config.json` attribution-off is not this contract: it does not travel with Firstmate, defaults back to on when unset, and only feeds the CLI's request to the server, so it suppresses the trailer rather than preventing it.
+
+### Claude worker status line (config/claude-statusline-off)
+
+Every Claude ship, scout, and secondmate Firstmate launches shows a two-row Claude Code [status line](https://code.claude.com/docs/en/statusline): the model name and working folder on the first row, and the git branch and session cost on the second.
+Firstmate adds it as a `statusLine` member of the same per-launch `--settings` value that carries `feedbackDrafts`, so it never writes the project's `.claude/settings.json` or the user's `~/.claude/settings.json`; for the launched worker it takes the place of any user-scope status line.
+A project whose own `.claude/settings.json` or `.claude/settings.local.json` defines a `statusLine` keeps it, because the launch then omits Firstmate's.
+The optional local, gitignored `config/claude-statusline-off` presence flag turns the status line off for this home's Claude launches; it takes effect on the next spawn or relaunch and is not inherited by secondmate homes.
+Other harnesses are unaffected.
+In the nodeterm canvas a worker is a terminal node whose top bar shows its title, session name, and run state but none of these four fields, so the status line is where they appear there too.
+[`bin/fm-claude-statusline.sh`](../bin/fm-claude-statusline.sh)'s header owns the rendered rows and missing-field fallbacks, with regression coverage in [`tests/fm-claude-statusline.test.sh`](../tests/fm-claude-statusline.test.sh).
 
 ## Project capacity (config/project-capacity)
 

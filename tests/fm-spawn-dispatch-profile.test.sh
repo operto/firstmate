@@ -2159,7 +2159,7 @@ test_claude_forwards_firstmate_config_dir_when_set() {
   status=$?
   expect_code 0 "$status" "claude spawn with CLAUDE_CONFIG_DIR set should succeed"
   launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
-  assert_contains "$launch" "CLAUDE_CONFIG_DIR='$CASE_DIR/claude-work' env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false CLAUDE_CODE_SEND_FEEDBACK=0 claude --dangerously-skip-permissions $(claude_worker_add_dirs "$HOME_DIR" "$id")--settings '{\"feedbackDrafts\":\"off\",\"attribution\":{\"commit\":\"\",\"pr\":\"\",\"sessionUrl\":false}}'" \
+  assert_contains "$launch" "CLAUDE_CONFIG_DIR='$CASE_DIR/claude-work' env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false CLAUDE_CODE_SEND_FEEDBACK=0 claude --dangerously-skip-permissions $(claude_worker_add_dirs "$HOME_DIR" "$id")--settings '{\"feedbackDrafts\":\"off\",\"attribution\":{\"commit\":\"\",\"pr\":\"\",\"sessionUrl\":false},$(fm_test_claude_statusline_member)}'" \
     "claude launch did not forward firstmate's CLAUDE_CONFIG_DIR to the crewmate pane"
   pass "claude forwards firstmate's CLAUDE_CONFIG_DIR so the crewmate uses the same credential store"
 }
@@ -2398,6 +2398,105 @@ test_claude_secondmate_launch_carries_the_attribution_policy() {
   launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
   assert_attribution_policy "$launch" "claude secondmate"
   pass "a claude secondmate launch carries the attribution-off policy too"
+}
+
+# Every Claude launch carries the model/folder/branch/cost status line in its
+# own --settings, unless the home opts out or the project defines its own.
+assert_worker_statusline() {  # <launch-command> <what>
+  local launch=$1 what=$2 settings
+  settings=$(claude_settings_json_arg "$launch")
+  printf '%s' "$settings" | jq -e --arg cmd "\"$ROOT/bin/fm-claude-statusline.sh\"" \
+    '.statusLine == {"type":"command","command":$cmd}' >/dev/null \
+    || fail "$what launch settings JSON does not carry the worker status line: $settings"
+}
+
+assert_no_worker_statusline() {  # <launch-command> <what>
+  local launch=$1 what=$2 settings
+  settings=$(claude_settings_json_arg "$launch")
+  printf '%s' "$settings" | jq -e '.feedbackDrafts == "off" and (has("statusLine") | not)' >/dev/null \
+    || fail "$what launch settings JSON still carries a worker status line: $settings"
+}
+
+test_claude_ship_scout_and_secondmate_launches_carry_the_worker_statusline() {
+  local rec id sm out status launch
+  id=profile-claude-statusline-ship-z28
+  rec=$(make_spawn_case profile-claude-statusline-ship claude "$id")
+  read_case_record "$rec"
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
+  status=$?
+  expect_code 0 "$status" "claude ship spawn should succeed"$'\n'"$out"
+  assert_worker_statusline "$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")" "claude ship"
+
+  id=profile-claude-statusline-scout-z29
+  rec=$(make_spawn_case profile-claude-statusline-scout claude "$id")
+  read_case_record "$rec"
+  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout)
+  status=$?
+  expect_code 0 "$status" "claude scout spawn should succeed"$'\n'"$out"
+  assert_worker_statusline "$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")" "claude scout"
+
+  id=profile-claude-statusline-sm-z30
+  rec=$(make_spawn_case profile-claude-statusline-sm claude "$id")
+  read_case_record "$rec"
+  sm="$CASE_DIR/secondmate-home"
+  make_seeded_secondmate_home "$sm" "$id"
+  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$sm" --secondmate)
+  status=$?
+  expect_code 0 "$status" "claude secondmate spawn should succeed"$'\n'"$out"
+  launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
+  assert_worker_statusline "$launch" "claude secondmate"
+  assert_attribution_policy "$launch" "claude secondmate with status line"
+  pass "claude ship, scout, and secondmate launches carry the worker status line"
+}
+
+test_claude_statusline_off_flag_omits_the_worker_statusline() {
+  local rec id out status launch
+  id=profile-claude-statusline-off-z31
+  rec=$(make_spawn_case profile-claude-statusline-off claude "$id")
+  read_case_record "$rec"
+  : > "$HOME_DIR/config/claude-statusline-off"
+
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
+  status=$?
+  expect_code 0 "$status" "claude spawn with claude-statusline-off should succeed"$'\n'"$out"
+  launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
+  assert_no_worker_statusline "$launch" "opted-out claude"
+  assert_attribution_policy "$launch" "opted-out claude"
+  pass "config/claude-statusline-off omits the worker status line and keeps the other settings"
+}
+
+test_claude_project_statusline_is_not_overridden() {
+  local rec id out status launch
+  id=profile-claude-project-statusline-z32
+  rec=$(make_spawn_case profile-claude-project-statusline claude "$id")
+  read_case_record "$rec"
+  # Pushed to the fixture origin, whose base the spawn refreshes the worktree to.
+  mkdir -p "$PROJ_DIR/.claude"
+  printf '%s\n' '{"statusLine":{"type":"command","command":"echo project"}}' > "$PROJ_DIR/.claude/settings.json"
+  git -C "$PROJ_DIR" add .claude/settings.json
+  git -C "$PROJ_DIR" -c user.name=t -c user.email=t@example.invalid commit -q -m 'project status line'
+  git -C "$PROJ_DIR" push -q origin HEAD
+
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
+  status=$?
+  expect_code 0 "$status" "claude spawn into a project with its own statusLine should succeed"$'\n'"$out"
+  launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
+  [ -f "$WT_DIR/.claude/settings.json" ] || fail "fixture worktree does not hold the project's settings.json"
+  assert_no_worker_statusline "$launch" "project-statusline claude"
+  pass "a project's own statusLine is left in force"
+}
+
+test_non_claude_launch_has_no_worker_statusline() {
+  local rec id out status launch
+  id=profile-codex-statusline-z33
+  rec=$(make_spawn_case profile-codex-statusline codex "$id")
+  read_case_record "$rec"
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
+  status=$?
+  expect_code 0 "$status" "codex spawn should succeed"$'\n'"$out"
+  launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
+  assert_not_contains "$launch" 'fm-claude-statusline.sh' "codex launch must not carry the Claude worker status line"
+  pass "non-Claude launches carry no worker status line"
 }
 
 test_active_dispatch_profile_does_not_block_secondmate_launch() {
@@ -2773,7 +2872,7 @@ claude_expected_launch() {  # <launch> <home> <id> <permission-flag>
   [ "$(printf '%s' "$doorbell" | "$ROOT/bin/fm-operational-input.sh" doorbell-kind)" = launch-brief ] \
     || doorbell="not a launch-brief doorbell"
   quoted="'$(printf '%s' "$doorbell" | sed "s/'/'\\\\''/g")'"
-  printf '%s' "export COMPACT_ADVISER_DISABLE=1; $(task_inbox_export "$2" "$3")$(fm_test_launch_git_prefix "$1")export FM_HOME='$2'; env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false CLAUDE_CODE_SEND_FEEDBACK=0 claude $4 $(claude_worker_add_dirs "$2" "$3")--settings '{\"feedbackDrafts\":\"off\",\"attribution\":{\"commit\":\"\",\"pr\":\"\",\"sessionUrl\":false}}' $CLAUDE_CONTROL_CHANNEL_FLAG $quoted"
+  printf '%s' "export COMPACT_ADVISER_DISABLE=1; $(task_inbox_export "$2" "$3")$(fm_test_launch_git_prefix "$1")export FM_HOME='$2'; env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false CLAUDE_CODE_SEND_FEEDBACK=0 claude $4 $(claude_worker_add_dirs "$2" "$3")--settings '{\"feedbackDrafts\":\"off\",\"attribution\":{\"commit\":\"\",\"pr\":\"\",\"sessionUrl\":false},$(fm_test_claude_statusline_member)}' $CLAUDE_CONTROL_CHANNEL_FLAG $quoted"
 }
 
 test_claude_permission_mode_absent_defaults_to_bypass() {
@@ -3131,6 +3230,10 @@ test_claude_crewmate_launch_carries_the_attribution_policy
 test_keep_ai_trailers_omits_attribution_settings_and_strip_hooks
 test_keep_ai_trailers_reaches_secondmate_crew_launches
 test_claude_secondmate_launch_carries_the_attribution_policy
+test_claude_ship_scout_and_secondmate_launches_carry_the_worker_statusline
+test_claude_statusline_off_flag_omits_the_worker_statusline
+test_claude_project_statusline_is_not_overridden
+test_non_claude_launch_has_no_worker_statusline
 test_active_dispatch_profile_does_not_block_secondmate_launch
 
 echo "# all fm-spawn-dispatch-profile tests passed"

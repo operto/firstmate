@@ -954,6 +954,9 @@ fi
 if ! KEEP_AI_TRAILERS=$(fm_config_source_present "$CONFIG/keep-ai-trailers"); then
   exit 1
 fi
+if ! CLAUDE_STATUSLINE_OFF=$(fm_config_source_present "$CONFIG/claude-statusline-off"); then
+  exit 1
+fi
 # Set by the forge agreement below for a forge=external ship.
 EXTERNAL_REVIEW=0
 EXTERNAL_BACKUP_REMOTE=
@@ -2969,6 +2972,9 @@ launch_template() {
   # busy hooks share that value, in state/<id>.claude-settings.json, and the
   # file also carries feedbackDrafts and attribution so those session keys
   # stay in force.
+  # Both forms also carry the model/folder/branch/cost statusLine that
+  # claude_statusline_member builds, unless config/claude-statusline-off is
+  # present or the project defines its own statusLine.
   # __CLAUDEPERMFLAG__ is the permission flag config/claude-permission-mode
   # selects (header above): --dangerously-skip-permissions by default, or
   # --permission-mode auto when configured.
@@ -4016,6 +4022,21 @@ esac
 
 json_escape() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+# claude_statusline_member prints the `"statusLine":{...}` settings member that
+# shows model, folder, branch, and cost through bin/fm-claude-statusline.sh, or
+# nothing when config/claude-statusline-off is present or the project's own
+# .claude/settings.json or .claude/settings.local.json in $WT already names a
+# statusLine (a --settings value would otherwise override it). The command
+# double-quotes the script path for the shell Claude Code runs it in.
+# docs/configuration.md "Claude worker status line" owns the contract.
+claude_statusline_member() {
+  local cmd
+  [ "$CLAUDE_STATUSLINE_OFF" != 1 ] || return 0
+  ! grep -qsF '"statusLine"' "$WT/.claude/settings.json" "$WT/.claude/settings.local.json" || return 0
+  cmd=$(printf '%s' "$FM_ROOT/bin/fm-claude-statusline.sh" | sed 's/[\\"$`]/\\&/g')
+  printf '"statusLine":{"type":"command","command":"%s"}' "$(json_escape "\"$cmd\"")"
 }
 
 # rovo confines every file-tool operation (open_files, create_file, grep, ...)
@@ -6666,6 +6687,8 @@ BUSY_GEN=
       if [ "$KEEP_AI_TRAILERS" != 1 ]; then
         session_keys='"feedbackDrafts":"off","attribution":{"commit":"","pr":"","sessionUrl":false},'
       fi
+      statusline_member=$(claude_statusline_member)
+      [ -z "$statusline_member" ] || session_keys="$session_keys$statusline_member,"
       printf '{%s%s}\n' "$session_keys" "$hooks_json" >"$STATE_REAL/$ID.claude-settings.json"
     else
       mkdir -p "$WT/.claude"
@@ -7649,17 +7672,15 @@ case "$LAUNCH" in
   if [ "$KIND" = secondmate ]; then
     LAUNCH=${LAUNCH//__CLAUDESETTINGS__/$(shell_quote "$STATE_REAL/$ID.claude-settings.json")}
   else
-    claude_settings="'{\"feedbackDrafts\":\"off\"__CLAUDEATTRIBUTION__}'"
-    LAUNCH=${LAUNCH//__CLAUDESETTINGS__/$claude_settings}
+    claude_settings='{"feedbackDrafts":"off"'
+    [ "$KEEP_AI_TRAILERS" = 1 ] || claude_settings="$claude_settings"',"attribution":{"commit":"","pr":"","sessionUrl":false}'
+    statusline_member=$(claude_statusline_member)
+    [ -z "$statusline_member" ] || claude_settings="$claude_settings,$statusline_member"
+    LAUNCH=${LAUNCH//__CLAUDESETTINGS__/$(shell_quote "$claude_settings}")}
   fi
   ;;
 esac
 LAUNCH=${LAUNCH//__CODEXAPPROVALFLAG__/$CODEX_APPROVAL_FLAG}
-if [ "$KEEP_AI_TRAILERS" = 1 ]; then
-  LAUNCH=${LAUNCH//__CLAUDEATTRIBUTION__/}
-else
-  LAUNCH=${LAUNCH//__CLAUDEATTRIBUTION__/,'"attribution":{"commit":"","pr":"","sessionUrl":false}'}
-fi
 if [ "$HARNESS" = rovo ]; then
   ROVOCONFIGOVERRIDE=$(rovo_config_override_flag "$EFFORT" "$DATA" "$STATE" "$ID") || {
     echo "error: could not resolve this task's home paths for rovo's allowedExternalPaths grant" >&2
