@@ -205,9 +205,15 @@ pr_line() {  # <url>
     return 0
   fi
   command -v gh >/dev/null 2>&1 || fail 'gh is required to read GitHub pull requests'
+  # shellcheck disable=SC2016 # $r is a jq variable.
   fields=$(fm_pr_github_host_export "$FM_PR_HOST"; gh pr view "$url" \
-    --json state,isDraft,reviewDecision,title \
-    --jq '[.state, (.isDraft|tostring), (.reviewDecision // ""), (.title | gsub("[\t\r\n\u001f]"; " "))] | join("\u001f")') \
+    --json state,isDraft,reviewDecision,latestReviews,title \
+    --jq '[(.latestReviews // [])[].state] as $r
+      | [.state, (.isDraft|tostring),
+         (.reviewDecision // "" | if . != "" then .
+          elif any($r[]; . == "CHANGES_REQUESTED") then "CHANGES_REQUESTED"
+          elif any($r[]; . == "APPROVED") then "APPROVED" else "" end),
+         (.title | gsub("[\t\r\n\u001f]"; " "))] | join("\u001f")') \
     || fail "could not read $url; nothing listed"
   # A unit separator is not IFS whitespace, so an empty review decision keeps
   # its field rather than collapsing into the next one.

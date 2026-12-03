@@ -31,7 +31,9 @@ case "$3" in
   */pull/2) json='{"state":"OPEN","isDraft":false,"reviewDecision":"APPROVED","title":"Approved one"}' ;;
   */pull/3) json='{"state":"MERGED","isDraft":false,"reviewDecision":"APPROVED","title":"Merged one"}' ;;
   */pull/4) json='{"state":"OPEN","isDraft":true,"reviewDecision":null,"title":"Draft one"}' ;;
-  */pull/5) json='{"state":"OPEN","isDraft":false,"reviewDecision":null,"title":"No review rule"}' ;;
+  */pull/5) json='{"state":"OPEN","isDraft":false,"reviewDecision":null,"latestReviews":[{"state":"COMMENTED"}],"title":"No review rule"}' ;;
+  */pull/7) json='{"state":"OPEN","isDraft":false,"reviewDecision":null,"latestReviews":[{"state":"APPROVED"},{"state":"COMMENTED"}],"title":"Approved without a rule"}' ;;
+  */pull/8) json='{"state":"OPEN","isDraft":false,"reviewDecision":null,"latestReviews":[{"state":"APPROVED"},{"state":"CHANGES_REQUESTED"}],"title":"Approved and blocked"}' ;;
   */pull/6) json='{"state":"CLOSED","isDraft":false,"reviewDecision":"","title":"Closed one"}' ;;
   *) printf 'could not resolve to a PullRequest\n' >&2; exit 1 ;;
 esac
@@ -106,7 +108,7 @@ test_batch_waits_until_every_member_finishes() {
 test_ready_batch_lists_only_open_unapproved_prs() {
   local home out
   home=$(new_home ready $'channel_id=C0123ABC\n')
-  announce "$home" batch b2 t1 t2 t3 t4 t5 t6 t7 || fail "batch registration was refused"
+  announce "$home" batch b2 t1 t2 t3 t4 t5 t6 t7 t8 t9 || fail "batch registration was refused"
   announce "$home" ready b2 t1 "$U/1" || fail "ready t1 refused"
   announce "$home" ready b2 t2 "$U/2" || fail "ready t2 refused"
   announce "$home" ready b2 t3 "$U/3" || fail "ready t3 refused"
@@ -114,6 +116,8 @@ test_ready_batch_lists_only_open_unapproved_prs() {
   announce "$home" ready b2 t5 "$U/5" || fail "ready t5 refused"
   announce "$home" ready b2 t6 "$U/6" || fail "ready t6 refused"
   announce "$home" finish b2 t7 || fail "finish t7 refused"
+  announce "$home" ready b2 t8 "$U/7" || fail "ready t8 refused"
+  announce "$home" ready b2 t9 "$U/8" || fail "ready t9 refused"
   out=$(announce "$home" status b2) || fail "status of a finished batch was refused"
   assert_equals "$out" "batch: b2 ready
 post	$U/1	Add widget support
@@ -121,7 +125,9 @@ skip	$U/2	approved
 skip	$U/3	merged
 skip	$U/4	draft
 post	$U/5	No review rule
-skip	$U/6	closed" "a finished batch must post only open, non-draft, unapproved PRs"
+skip	$U/6	closed
+skip	$U/7	approved
+post	$U/8	Approved and blocked" "a finished batch must post only open, non-draft, unapproved PRs"
   pass "a finished batch lists only its open unapproved PRs to post"
 }
 
