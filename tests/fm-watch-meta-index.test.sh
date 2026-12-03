@@ -139,6 +139,9 @@ test_index_hit_reads_no_other_meta() {
   fm_write_meta "$state/november.meta" window=sess:w8:p8 terminal=term-november
   fm_write_meta "$state/oscar.meta" window=sess:w9:p9 t3_thread_id=thread-oscar
   fm_write_meta "$state/papa.meta" window=sess:w10:p10 terminal=term-papa t3_thread_id=thread-papa
+  # Older than the build, so a coarse filesystem clock cannot tie them with the
+  # stamp and send the hits below to the scan.
+  touch -t 200001010000 "$state"/*.meta
   fm_backend_meta_index_build "$state"
   # A FIFO meta that sorts first blocks any scan that opens it, so a lookup
   # that finishes proves it never walked the other records.
