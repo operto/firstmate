@@ -31,7 +31,9 @@
 #   fm-nodeterm-canvas.sh check-group <label>
 #
 # Node title: "<label> — <status>". The label is the task's backlog title
-# (`bin/fm-tasks-axi.sh show <task>`, one bounded read at open), else the task
+# (`bin/fm-tasks-axi.sh show <task>`, one bounded read at open), else the first
+# non-blank line of the `## Captain's intent` section of data/<task>/brief.md
+# with leading markdown markers and surrounding quotes trimmed, else the task
 # id, clipped at a word boundary to TITLE_MAX characters, plus " (<Runtime>)"
 # when the recorded harness is not claude. The status is one of a fixed set
 # derived from the task's status log through the shared classifier
@@ -98,9 +100,10 @@
 # shim while no record carries canvas_label=.
 #
 # card files the task's own recorded node under <column> on its project's
-# kanban board. It refuses a Done column (exit 2: done stays human), reads the
-# board first, and leaves the card where it is with a note when the board has
-# no column of that title (matched case-insensitively). It never takes a node
+# kanban board. It refuses a Done column (exit 2: done stays human) and calls
+# assign directly; when the shim replies `no column "<column>"` (on either
+# stream, whatever its exit status) it notes that the board has no such column
+# and the card stays where it is. It never takes a node
 # id from the caller or from NODETERM_NODE_ID: a worker launched in a tmux
 # window inherits the supervisor's own node id there, not its view's.
 #
@@ -124,7 +127,8 @@
 # Setting: config/nodeterm-canvas. Present opts the home in. Absent, producers
 # never run this script.
 #
-# Environment: FM_HOME, FM_STATE_OVERRIDE, and FM_CONFIG_OVERRIDE resolve the
+# Environment: FM_HOME, FM_STATE_OVERRIDE, FM_DATA_OVERRIDE, and
+# FM_CONFIG_OVERRIDE resolve the
 # home exactly as the other bin/ scripts do. FM_NODETERM_SHIM names the shim
 # (default: nodeterm's canvas-control/nodeterm.sh under the macOS application
 # support directory, then ~/.config/node-terminal). Each shim call is bounded
@@ -141,6 +145,7 @@ FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
+DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 
 CANVAS_CONFIG="$CONFIG/nodeterm-canvas"
 CANVAS_GROUP_FILE="$STATE/.nodeterm-canvas-group"
@@ -306,6 +311,17 @@ one_line() {  # <text>: control characters dropped, so a value stays one meta li
   printf '%s' "$1" | tr -d '\000-\037\177'
 }
 
+# brief_intent_line <task>: the first non-blank line of the brief's
+# "## Captain's intent" section, markdown markers and surrounding quotes trimmed.
+brief_intent_line() {
+  local line
+  line=$(awk '
+    /^## / { if (in_s) exit; in_s = ($0 ~ /^## Captain.s intent[[:space:]]*$/); next }
+    in_s && /[^[:space:]]/ { print; exit }' "$DATA/$1/brief.md" 2>/dev/null)
+  line=$(printf '%s' "$line" | sed -E 's/^[[:space:]#>*_-]+//; s/[[:space:]*_]+$//; s/^("|“|'"'"'|`)+//; s/("|”|'"'"'|`)+$//')
+  one_line "$line"
+}
+
 # task_label <task> <meta>: the node title's label (header "Node title").
 task_label() {
   local task=$1 meta=$2 out title clipped harness
@@ -315,6 +331,7 @@ task_label() {
     \"*\") title=${title#\"}; title=${title%\"}; title=$(printf '%s' "$title" | sed 's/\\"/"/g; s/\\\\/\\/g') ;;
   esac
   title=$(one_line "$title")
+  case "$title" in ''|-) title=$(brief_intent_line "$task") ;; esac
   case "$title" in ''|-) title=$task ;; esac
   if [ "${#title}" -gt "$TITLE_MAX" ]; then
     # Cut at the last space inside the bound, so a multibyte character is never split.
@@ -576,7 +593,7 @@ cmd_sync() {
 }
 
 cmd_card() {
-  local task=$1 column=$2 meta node
+  local task=$1 column=$2 meta node rc
   valid_task "$task" || usage
   case "$(printf '%s' "$column" | tr '[:upper:]' '[:lower:]' | sed 's/^ *//; s/ *$//')" in
     '') usage ;;
@@ -595,15 +612,15 @@ cmd_card() {
     note "nodeterm shim not found; card for $task left where it is"
     return 0
   fi
-  shim board || { shim_note "could not read the kanban board; card for $task left where it is"; return 0; }
-  if ! printf '%s\n' "$SHIM_OUT" | awk -v c="$column" '
-      BEGIN { c = tolower(c) }
-      index(tolower($0), c " (") == 1 && index($0, "[column id:") { found = 1 }
-      END { exit !found }'; then
-    note "the board has no \"$column\" column; card for $task left where it is"
-    return 0
-  fi
-  shim assign --node "$node" --column "$column" || shim_note "could not move the card for $task to $column"
+  shim assign --node "$node" --column "$column"
+  rc=$?
+  case "$SHIM_OUT $SHIM_ERR" in
+    *"no column"*)
+      note "the board has no \"$column\" column; card for $task left where it is"
+      return 0
+      ;;
+  esac
+  [ "$rc" = 0 ] || shim_note "could not move the card for $task to $column"
   return 0
 }
 
