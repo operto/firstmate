@@ -1,0 +1,6 @@
+ok - no --model/--effort records defaults and types the claude launch instructions
+ok - a recorded dispatch selection refuses conflicting explicit launch flags
+ok - a recorded dispatch selection allows the matching launch flags
+ok - an effort the clear selection leaves unset is not bound
+ok - a model the clear selection leaves unset is not bound
+# focused tests passed

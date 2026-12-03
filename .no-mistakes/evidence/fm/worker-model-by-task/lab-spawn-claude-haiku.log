@@ -1,0 +1,37 @@
+== state/tiny-readme-x1.meta
+harness=claude
+kind=ship
+mode=local-only
+model=haiku
+effort=low
+== worker pane process
+34881 2.1.336
+== worker pane screen
+🌳 Entered worktree at ~/.treehouse/demo-ae225c/1/demo. Type 'exit' to return.
+cd -- '~/.treehouse/demo-ae225c/1/demo'
+demo on  HEAD (d02296e) via 💎 v2.6.10
+❯ cd -- '~/.treehouse/demo-ae225c/1/demo'
+demo on  HEAD (d02296e) via 💎 v2.6.10
+❯ export GOTMPDIR=/tmp/fm-tiny-readme-x1/gotmp
+export COMPACT_ADVISER_DISABLE=1
+export FM_TASK_ID=tiny-readme-x1
+demo on  HEAD (d02296e) via 💎 v2.6.10
+❯ export COMPACT_ADVISER_DISABLE=1
+export FM_TASK_ID=tiny-readme-x1
+demo on  HEAD (d02296e) via 💎 v2.6.10
+❯ export FM_TASK_ID=tiny-readme-x1
+demo on  HEAD (d02296e) via 💎 v2.6.10
+❯ . '/tmp/fm-tiny-readme-x1+09a83ec90eb244c3c2ef47ccfb9e28b6a3a1cd25e8dc19916506bbe4434e0b65/launch.s1796330973.30768.24814.sh'
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Adding a new directory:
+ /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.rYu4Tl/state/operational-inbox
+ This session hasn't worked here before. Is this a directory you created or one you trust?
+ Claude Code'll be able to read, edit, and execute files here. Its skills, commands, and agents load and can run commands, and so can the git settings of its repository. Your answer holds for this
+ session. Starting Claude Code in this directory and trusting it there lasts, and covers its whole repository or everything below it.
+ Security guide
+ ❯ No, exit
+   Yes, add it
+ Enter to confirm · Esc to exit
+51685 claude --dangerously-skip-permissions --add-dir /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.rYu4Tl/state/operational-inbox --add-dir /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.rYu4Tl/state/tiny-readme-x1.inbox --add-dir /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.rYu4Tl/data/tiny-readme-x1 --add-dir {run-worktree}/.agents/skills --settings {"feedbackDrafts":"off","attribution":{"commit":"","pr":"","sessionUrl":false}} --append-system-prompt You are a task worker lau
+--model haiku
+--effort low

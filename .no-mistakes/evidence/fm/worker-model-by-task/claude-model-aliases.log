@@ -1,0 +1,8 @@
+== claude -p --model fable
+is_error= False result= OK models= ['claude-fable-5-2']
+== claude -p --model opus
+is_error= False result= OK models= ['claude-opus-5-5']
+== claude -p --model sonnet
+is_error= False result= OK models= ['claude-sonnet-5-5']
+== claude -p --model haiku
+is_error= False result= OK models= ['claude-haiku-5-5']
