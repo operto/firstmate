@@ -142,6 +142,11 @@
 # Every scaffold also carries the steering-inbox receive-and-ack section:
 # process state/<id>.inbox/*.msg in order and acknowledge each by moving it to
 # handled/ (record, doorbell, and ladder owned by bin/fm-task-inbox-lib.sh).
+# While config/nodeterm-canvas is present, ship and scout scaffolds also carry
+# a "# Canvas kanban card" section telling the worker to move its own card with
+# bin/fm-nodeterm-canvas.sh's `card` verb: In Progress on start, In Review once
+# its PR or report is ready, never Done (docs/configuration.md "Canvas worker
+# views"). Without the flag the scaffold is unchanged.
 # Ship tasks include a project-memory section bounding crewmate edits to a
 # project's AGENTS.md/CLAUDE.md: only corrections of factually wrong
 # information, including wrong information the task itself introduced - never
@@ -530,6 +535,28 @@ if [ -e "$CONFIG/wait-no-turns" ]; then
   WAIT_BLOCK="$WAIT_SECTION"$'\n\n'
 fi
 
+# The worker's own kanban card on the nodeterm canvas, only while the home has
+# opted in to canvas views. bin/fm-nodeterm-canvas.sh's `card` verb resolves the
+# task's recorded node, so the worker never names a node id itself.
+CANVAS_BLOCK=
+if [ -e "$CONFIG/nodeterm-canvas" ]; then
+  if [ "$KIND" = scout ]; then
+    CANVAS_READY="your report is complete, just before you append \`done\`"
+  else
+    CANVAS_READY="your PR or ready branch is ready for review, just before you append that \`done\`"
+  fi
+  CANVAS_CARD="FM_HOME=$(shell_quote "$FM_HOME") FM_STATE_OVERRIDE=$(shell_quote "$STATE") FM_CONFIG_OVERRIDE=$(shell_quote "$CONFIG") $(shell_quote "$FM_ROOT/bin/fm-nodeterm-canvas.sh") card $(shell_quote "$ID")"
+  CANVAS_BLOCK="
+
+# Canvas kanban card
+This home shows your work as a node on the nodeterm canvas; keep its kanban card current, and move only your own card.
+When you start work, run \`$CANVAS_CARD 'In Progress'\`.
+When $CANVAS_READY, run \`$CANVAS_CARD 'In Review'\`; on a board with no In Review column it leaves the card in In Progress.
+Never move your card to Done: done stays human.
+The command finds your node from this task's own record; never pass \`\$NODETERM_NODE_ID\` or another node id, because in your window that variable can name firstmate's own node rather than yours.
+Both moves are best-effort: if the command prints a note, carry on with the task."
+fi
+
 if [ "$KIND" = secondmate ]; then
 SECONDMATE_PROJECTS=""
 idx=1
@@ -762,7 +789,7 @@ $CREWMATE_PAUSE_INSTRUCTIONS
 $SHARED_INFRA_RULE
 $SHARED_NO_CD_RULE
 
-$WAIT_BLOCK$INBOX_SECTION
+$WAIT_BLOCK$INBOX_SECTION$CANVAS_BLOCK
 
 # Definition of done
 Write your findings to \`$DATA/$ID/report.md\`.
@@ -847,7 +874,7 @@ $ASK_USER_BLOCK
 $SHARED_INFRA_RULE
 $SHARED_NO_CD_RULE
 
-$WAIT_BLOCK$INBOX_SECTION
+$WAIT_BLOCK$INBOX_SECTION$CANVAS_BLOCK
 
 # Project memory
 A project's \`AGENTS.md\` or \`CLAUDE.md\` is loaded into every agent session in that project, so edit it only to correct information that is factually wrong - including information your own change made wrong - and never to add knowledge because it is missing.

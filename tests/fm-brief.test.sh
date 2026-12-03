@@ -1285,6 +1285,38 @@ test_wait_no_turns_absent_keeps_the_previous_brief() {
   pass "fm-brief: without config/wait-no-turns the brief and drive text stay as they were"
 }
 
+# config/nodeterm-canvas adds the worker's own kanban-card moves to ship and
+# scout briefs; without it the section is absent.
+test_canvas_flag_adds_the_kanban_card_section() {
+  local home off kind id brief
+  home="$TMP_ROOT/canvas-on"
+  off="$TMP_ROOT/canvas-off"
+  mkdir -p "$home/data" "$home/config" "$off/data"
+  : > "$home/config/nodeterm-canvas"
+  for kind in ship scout; do
+    id="brief-canvas-$kind"
+    if [ "$kind" = scout ]; then
+      FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" firstmate --scout >/dev/null 2>&1 \
+        && FM_HOME="$off" "$ROOT/bin/fm-brief.sh" "$id" firstmate --scout >/dev/null 2>&1 \
+        || fail "fm-brief.sh $kind scaffold exited non-zero"
+    else
+      FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" firstmate --mode no-mistakes >/dev/null 2>&1 \
+        && FM_HOME="$off" "$ROOT/bin/fm-brief.sh" "$id" firstmate --mode no-mistakes >/dev/null 2>&1 \
+        || fail "fm-brief.sh $kind scaffold exited non-zero"
+    fi
+    brief="$home/data/$id/brief.md"
+    assert_grep "# Canvas kanban card" "$brief" "$kind brief with the flag lacks the kanban card section"
+    assert_grep "bin/fm-nodeterm-canvas.sh' card '$id' 'In Progress'" "$brief" \
+      "$kind brief does not move its own card to In Progress"
+    assert_grep "bin/fm-nodeterm-canvas.sh' card '$id' 'In Review'" "$brief" \
+      "$kind brief does not move its own card to In Review"
+    assert_grep "Never move your card to Done" "$brief" "$kind brief does not keep Done human"
+    assert_no_grep "Canvas kanban card" "$off/data/$id/brief.md" "$kind brief without the flag gained the kanban card section"
+    assert_no_grep "fm-nodeterm-canvas.sh" "$off/data/$id/brief.md" "$kind brief without the flag names the canvas script"
+  done
+  pass "fm-brief: config/nodeterm-canvas adds the worker's own kanban card moves, and only then"
+}
+
 test_inbox_guidance_explains_marked_body_terminator() {
   local home brief kind id
   home="$TMP_ROOT/inbox-guidance"
@@ -1779,6 +1811,7 @@ test_scout_lavish_line_follows_presentation_floor
 test_inbox_listing_command_is_safe_on_empty_inbox
 test_workers_wait_without_spending_turns
 test_wait_no_turns_absent_keeps_the_previous_brief
+test_canvas_flag_adds_the_kanban_card_section
 test_inbox_guidance_explains_marked_body_terminator
 test_home_brief_include_is_appended_last
 test_base_branch_is_rendered_and_bounded

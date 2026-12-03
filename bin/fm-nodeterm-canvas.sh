@@ -15,19 +15,42 @@
 #   bin/fm-spawn.sh     open <task>, after a fresh ship or scout launch has
 #                       committed, guarded by one file test on
 #                       config/nodeterm-canvas
+#   bin/fm-watch.sh     sync, once per poll cycle, guarded by the same test
 #   bin/fm-teardown.sh  close <task>, guarded by the task record carrying
 #                       canvas_node=
+#   the worker itself   card <task> <column>, as its brief instructs
+#                       (bin/fm-brief.sh adds that section while the flag
+#                       is present)
 #
 # Usage:
 #   fm-nodeterm-canvas.sh open <task>
+#   fm-nodeterm-canvas.sh sync
+#   fm-nodeterm-canvas.sh card <task> <column>
 #   fm-nodeterm-canvas.sh close <task>
 #   fm-nodeterm-canvas.sh view <tmux-socket> <window-target> <viewer-session>
 #   fm-nodeterm-canvas.sh check-group <label>
 #
+# Node title: "<label> — <status>". The label is the task's backlog title
+# (`bin/fm-tasks-axi.sh show <task>`, one bounded read at open), else the task
+# id, clipped at a word boundary to TITLE_MAX characters, plus " (<Runtime>)"
+# when the recorded harness is not claude. The status is one of a fixed set
+# derived from the task's status log through the shared classifier
+# (status_current_line in bin/fm-classify-lib.sh):
+#   needs-decision or a captain hold  ⏸ waiting on your call
+#   blocked                           🔴 blocked
+#   failed                            🔴 failed
+#   paused (the configured verb)      ⏳ waiting
+#   done naming a PR URL              🟡 PR #<n> ready for review
+#   done otherwise                    ✅ report ready (scout), 🟡 ready (ship)
+#   anything else                     🔨 working
+#
 # open (tmux tasks only) asks the nodeterm shim to open one terminal node in
 # the task's worktree whose command is this script's `view` verb, records the
 # returned node id as canvas_node=<id> in state/<task>.meta under the task's
-# meta lock, renames the node to the task id, and then groups it.
+# meta lock, titles the node, records canvas_label= and canvas_title= the same
+# way, files the node's kanban card under "In Progress" (silently skipped when
+# the shim has no `assign` verb or the board no such column), and then groups
+# it.
 #
 # A task whose record carries canvas_group=<label> (bin/fm-spawn.sh
 # --canvas-group) belongs to that label's batch frame:
@@ -66,6 +89,21 @@
 # says the node may still appear and names that id; nothing retries or adopts
 # it.
 #
+# sync retitles every node whose task record carries both canvas_node= and
+# canvas_label=, which only open writes, so it never renames a node this home
+# did not open or title. A node is renamed only when its computed title differs
+# from the recorded canvas_title=; the new title is recorded even when the
+# rename fails, so a closed node or an unreachable app costs one bounded call
+# per state change rather than one per poll. sync prints nothing and calls no
+# shim while no record carries canvas_label=.
+#
+# card files the task's own recorded node under <column> on its project's
+# kanban board. It refuses a Done column (exit 2: done stays human), reads the
+# board first, and leaves the card where it is with a note when the board has
+# no column of that title (matched case-insensitively). It never takes a node
+# id from the caller or from NODETERM_NODE_ID: a worker launched in a tmux
+# window inherits the supervisor's own node id there, not its view's.
+#
 # close reads canvas_node= from the task record and asks the shim, in a
 # detached background process, to close exactly that node, because the desktop
 # app asks the user to confirm and teardown must not wait on that dialog.
@@ -94,8 +132,8 @@
 # to 300 seconds.
 #
 # Exit status: 0 on success, when off, and on every best-effort failure; 2 on a
-# usage error. view exits non-zero when it cannot build the viewer session, and
-# check-group exits 1 on an unusable label.
+# usage error, including a card move to Done. view exits non-zero when it
+# cannot build the viewer session, and check-group exits 1 on an unusable label.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -111,12 +149,13 @@ CANVAS_LABEL_MAX=80
 CANVAS_LOCK="$STATE/.nodeterm-canvas.lock"
 CALL_TIMEOUT=10
 CLOSE_TIMEOUT=300
+TITLE_MAX=60
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 
 usage() {
-  echo "usage: fm-nodeterm-canvas.sh open <task> | close <task> | view <tmux-socket> <window-target> <viewer-session> | check-group <label>" >&2
+  echo "usage: fm-nodeterm-canvas.sh open <task> | sync | card <task> <column> | close <task> | view <tmux-socket> <window-target> <viewer-session> | check-group <label>" >&2
   exit 2
 }
 
@@ -250,16 +289,87 @@ squote() {
 }
 
 
-meta_record_node() {  # <meta> <node-id>
-  local meta=$1 node=$2 lock
+meta_record() {  # <meta> <key=value>...: append under the task's meta lock
+  local meta=$1 lock
+  shift
   # shellcheck source=bin/fm-wake-lib.sh
   declare -F fm_meta_lock_path >/dev/null || . "$SCRIPT_DIR/fm-wake-lib.sh" || return 1
   lock=$(fm_meta_lock_path "$meta") || return 1
   fm_lock_acquire_wait_max "$lock" "$CALL_TIMEOUT" || return 1
   if [ -f "$meta" ]; then
-    printf 'canvas_node=%s\n' "$node" >> "$meta"
+    printf '%s\n' "$@" >> "$meta"
   fi
   fm_lock_release "$lock"
+}
+
+one_line() {  # <text>: control characters dropped, so a value stays one meta line
+  printf '%s' "$1" | tr -d '\000-\037\177'
+}
+
+# task_label <task> <meta>: the node title's label (header "Node title").
+task_label() {
+  local task=$1 meta=$2 out title clipped harness
+  out=$(fm_run_timed "$CALL_TIMEOUT" env FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-tasks-axi.sh" show "$task" 2>/dev/null </dev/null) || out=
+  title=$(printf '%s\n' "$out" | sed -n 's/^  title: //p' | head -n 1)
+  case "$title" in
+    \"*\") title=${title#\"}; title=${title%\"}; title=$(printf '%s' "$title" | sed 's/\\"/"/g; s/\\\\/\\/g') ;;
+  esac
+  title=$(one_line "$title")
+  case "$title" in ''|-) title=$task ;; esac
+  if [ "${#title}" -gt "$TITLE_MAX" ]; then
+    # Cut at the last space inside the bound, so a multibyte character is never split.
+    clipped=${title:0:$TITLE_MAX}
+    case "$clipped" in *" "*) clipped=${clipped% *} ;; esac
+    title="$clipped…"
+  fi
+  harness=$(meta_value "$meta" harness)
+  case "$harness" in
+    ''|claude) ;;
+    *) title="$title ($(printf '%s' "${harness:0:1}" | tr '[:lower:]' '[:upper:]')${harness:1})" ;;
+  esac
+  printf '%s\n' "$title"
+}
+
+STATUS_LIBS=0
+load_status_libs() {
+  [ "$STATUS_LIBS" = 1 ] && return 0
+  # shellcheck source=bin/fm-wake-lib.sh
+  declare -F fm_meta_lock_path >/dev/null || . "$SCRIPT_DIR/fm-wake-lib.sh" || return 1
+  # shellcheck source=bin/fm-classify-lib.sh
+  . "$SCRIPT_DIR/fm-classify-lib.sh" || return 1
+  STATUS_LIBS=1
+}
+
+# task_status <task> <kind>: the node title's status (header "Node title").
+task_status() {
+  local task=$1 kind=$2 line='' verb='' note='' pr
+  if load_status_libs; then
+    line=$(status_current_line "$STATE/$task.status" "$kind" 2>/dev/null) || line=
+    verb=$(status_line_verb "$line" 2>/dev/null) || verb=
+  fi
+  case "$verb" in
+    needs-decision|"${FM_CLASSIFY_CAPTAIN_HELD_VERB:-$FM_CLASSIFY_CAPTAIN_HELD_VERB_DEFAULT}")
+      printf '⏸ waiting on your call\n' ;;
+    blocked) printf '🔴 blocked\n' ;;
+    failed) printf '🔴 failed\n' ;;
+    "${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}") printf '⏳ waiting\n' ;;
+    done)
+      note=$(status_line_note "$line" 2>/dev/null) || note=
+      pr=$(printf '%s\n' "$note" | grep -oE 'https://[^[:space:]]+/(pull|pulls|merge_requests)/[0-9]+' | head -n 1)
+      if [ -n "$pr" ]; then
+        printf '🟡 PR #%s ready for review\n' "${pr##*/}"
+      elif [ "$kind" = scout ]; then
+        printf '✅ report ready\n'
+      else
+        printf '🟡 ready\n'
+      fi
+      ;;
+    *) printf '🔨 working\n' ;;
+  esac
+}
+
+task_title() {  # <task> <kind> <label>
+  printf '%s — %s\n' "$3" "$(task_status "$1" "$2")"
 }
 
 home_label() {
@@ -363,7 +473,7 @@ group_new_node() {
 }
 
 cmd_open() {
-  local task=$1 meta kind backend window wt socket viewer cmd node rc rid label
+  local task=$1 meta kind backend window wt socket viewer cmd node rc rid label name title
   valid_task "$task" || usage
   canvas_enabled || return 0
   meta="$STATE/$task.meta"
@@ -413,10 +523,16 @@ cmd_open() {
     note "open reply named no node for $task: $(printf '%s' "$SHIM_OUT" | head -n 1)"
     return 0
   fi
-  if ! meta_record_node "$meta" "$node"; then
+  if ! meta_record "$meta" "canvas_node=$node"; then
     note "opened $node for $task but could not record it; close it on the canvas when $task is cleaned up"
   fi
-  shim rename --node "$node" --title "$task" || shim_note "could not title $node"
+  name=$(task_label "$task" "$meta")
+  title=$(task_title "$task" "$kind" "$name")
+  shim rename --node "$node" --title "$title" || shim_note "could not title $node"
+  meta_record "$meta" "canvas_label=$name" "canvas_title=$title" || note "could not record the title of $node; its status will not update"
+  # Best-effort and silent: a shim without `assign` or a board without the
+  # column leaves the card where nodeterm filed it.
+  shim assign --node "$node" --column "In Progress" || true
   if [ -n "$label" ] && ! valid_group_label "$label"; then
     note "ignoring malformed canvas group label for $task; $node left ungrouped"
     return 0
@@ -429,6 +545,65 @@ cmd_open() {
   fi
   group_new_node "$task" "$node" "$label"
   fm_lock_release "$CANVAS_LOCK"
+  return 0
+}
+
+cmd_sync() {
+  local meta task node label kind title
+  canvas_enabled || return 0
+  grep -lq '^canvas_label=' "$STATE"/*.meta 2>/dev/null || return 0
+  SHIM=
+  for meta in "$STATE"/*.meta; do
+    [ -f "$meta" ] && [ ! -L "$meta" ] || continue
+    task=${meta##*/}
+    task=${task%.meta}
+    valid_task "$task" || continue
+    node=$(meta_value "$meta" canvas_node)
+    label=$(meta_value "$meta" canvas_label)
+    if [ -z "$node" ] || [ -z "$label" ] || ! valid_node_id "$node"; then
+      continue
+    fi
+    kind=$(meta_value "$meta" kind)
+    title=$(task_title "$task" "${kind:-ship}" "$label")
+    [ "$title" != "$(meta_value "$meta" canvas_title)" ] || continue
+    if [ -z "$SHIM" ]; then
+      SHIM=$(resolve_shim) || return 0
+    fi
+    shim rename --node "$node" --title "$title" || shim_note "could not retitle $node for $task"
+    meta_record "$meta" "canvas_title=$title" || true
+  done
+  return 0
+}
+
+cmd_card() {
+  local task=$1 column=$2 meta node
+  valid_task "$task" || usage
+  case "$(printf '%s' "$column" | tr '[:upper:]' '[:lower:]' | sed 's/^ *//; s/ *$//')" in
+    '') usage ;;
+    done)
+      echo "fm-nodeterm-canvas.sh: refusing to move a card to $column: done stays human" >&2
+      exit 2
+      ;;
+  esac
+  canvas_enabled || return 0
+  meta="$STATE/$task.meta"
+  [ -f "$meta" ] || { note "no task record for $task"; return 0; }
+  node=$(meta_value "$meta" canvas_node)
+  [ -n "$node" ] || { note "no canvas node recorded for $task; no card to move"; return 0; }
+  valid_node_id "$node" || { note "ignoring malformed canvas node id for $task"; return 0; }
+  if ! SHIM=$(resolve_shim); then
+    note "nodeterm shim not found; card for $task left where it is"
+    return 0
+  fi
+  shim board || { shim_note "could not read the kanban board; card for $task left where it is"; return 0; }
+  if ! printf '%s\n' "$SHIM_OUT" | awk -v c="$column" '
+      BEGIN { c = tolower(c) }
+      index(tolower($0), c " (") == 1 && index($0, "[column id:") { found = 1 }
+      END { exit !found }'; then
+    note "the board has no \"$column\" column; card for $task left where it is"
+    return 0
+  fi
+  shim assign --node "$node" --column "$column" || shim_note "could not move the card for $task to $column"
   return 0
 }
 
@@ -490,6 +665,8 @@ verb=$1
 shift
 case "$verb" in
   open) [ "$#" -eq 1 ] || usage; cmd_open "$1" ;;
+  sync) [ "$#" -eq 0 ] || usage; cmd_sync ;;
+  card) [ "$#" -eq 2 ] || usage; cmd_card "$1" "$2" ;;
   close) [ "$#" -eq 1 ] || usage; cmd_close "$1" ;;
   view) [ "$#" -eq 3 ] || usage; cmd_view "$1" "$2" "$3" ;;
   check-group)
