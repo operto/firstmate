@@ -12,8 +12,9 @@
 #   one message, and posts it to the incoming webhook. The webhook is bound to its
 #   channel, so no channel name appears in code.
 #   When the webhook variable is empty (forks, other homes) it prints a notice and
-#   exits 0. A failed lookup, message build, or post prints a warning and exits 0, so an
-#   announcement problem never turns main red.
+#   exits 0. A commit whose lookup fails is left out; a push with nothing found, an
+#   unparseable lookup result, or a failed message build or post prints a warning and
+#   exits 0, so an announcement problem never turns main red.
 # format:
 #   Reads a JSON array of {number,title,url,body} from <items.json> (an item with
 #   no number is a plain commit) and prints the Slack webhook payload. Each item
