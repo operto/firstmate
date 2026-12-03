@@ -12,7 +12,7 @@
 #   one message, and posts it to the incoming webhook. The webhook is bound to its
 #   channel, so no channel name appears in code.
 #   When the webhook variable is empty (forks, other homes) it prints a notice and
-#   exits 0. A failed lookup or post prints a warning and exits 0, so an
+#   exits 0. A failed lookup, message build, or post prints a warning and exits 0, so an
 #   announcement problem never turns main red.
 # format:
 #   Reads a JSON array of {number,title,url,body} from <items.json> (an item with
@@ -76,7 +76,7 @@ with open(sys.argv[1], encoding="utf-8") as fh:
 
 parts = [":ship: *Firstmate main has new changes*"]
 for item in items[:MAX_ITEMS]:
-    title = esc(item.get("title", "").strip())
+    title = esc((item.get("title") or "").strip())
     if item.get("number") is not None:
         title = "#%s %s" % (item["number"], title)
     url = item.get("url")
@@ -117,12 +117,18 @@ announce() {
         --jq '{title: (.commit.message | split("\n")[0]), url: .html_url, body: ""}' >> "$tmp/prs.ndjson" 2>/dev/null || true
     fi
   done
-  jq -s 'unique_by(.number // .url)' "$tmp/prs.ndjson" > "$tmp/items.json" 2>/dev/null || echo '[]' > "$tmp/items.json"
+  if ! jq -s 'unique_by(.number // .url)' "$tmp/prs.ndjson" > "$tmp/items.json"; then
+    echo "::warning::Could not parse the GitHub API results; nothing announced."
+    return 0
+  fi
   if [ "$(jq length "$tmp/items.json")" = 0 ]; then
     echo "::warning::No merged pull requests or commits found for this push; nothing to announce."
     return 0
   fi
-  format_payload "$tmp/items.json" > "$tmp/payload.json"
+  if ! format_payload "$tmp/items.json" > "$tmp/payload.json"; then
+    echo "::warning::Slack announcement could not be built."
+    return 0
+  fi
   if ! curl -fsS -X POST -H 'Content-Type: application/json' --data @"$tmp/payload.json" "$SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL" >/dev/null; then
     echo "::warning::Slack announcement failed to post."
   fi
