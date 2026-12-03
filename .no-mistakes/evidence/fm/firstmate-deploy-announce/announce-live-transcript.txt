@@ -1,0 +1,44 @@
+== S1: real merge push 5950589d..09f4dc23 (PR #1), real gh API, local webhook
+$ SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL=http://127.0.0.1:18765/hook EVENT_BEFORE=5950589df28aa4be0512d2f38bca25d1192c4bc4 EVENT_AFTER=09f4dc2354df4c7ab938f1fa2a325a2520f07f78
+exit=0
+== S2: new-branch push (all-zero before) -> head commit only
+$ SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL=http://127.0.0.1:18765/hook EVENT_BEFORE=0000000000000000000000000000000000000000 EVENT_AFTER=97d6310dcd1aeb3f5d0e2ab1d6d42b4e0b6d4f6b
+::warning::No merged pull requests or commits found for this push; nothing to announce.
+exit=0
+== S3: webhook secret unset
+$ SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL= EVENT_BEFORE=x EVENT_AFTER=y
+::notice::SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL is not set; skipping the Slack announcement.
+exit=0
+== S4: webhook returns 500
+$ SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL=http://127.0.0.1:18766/hook EVENT_BEFORE=5950589df28aa4be0512d2f38bca25d1192c4bc4 EVENT_AFTER=09f4dc2354df4c7ab938f1fa2a325a2520f07f78
+curl: (22) The requested URL returned error: 500
+::warning::Slack announcement failed to post.
+exit=0
+== S5: GitHub lookups fail (nonexistent repo) -> no garbage posted
+$ GITHUB_REPOSITORY=operto/does-not-exist-xyz SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL=http://127.0.0.1:18765/hook EVENT_BEFORE=5950589df28aa4be0512d2f38bca25d1192c4bc4 EVENT_AFTER=09f4dc2354df4c7ab938f1fa2a325a2520f07f78
+::warning::No merged pull requests or commits found for this push; nothing to announce.
+exit=0
+== S2 (rerun with real sha): new-branch push, all-zero before, after=6a2a72683266fca5b2adc4db3cd686f421bda468 (direct commit, no PR)
+::warning::No merged pull requests or commits found for this push; nothing to announce.
+exit=0
+-- posted payload:
+== S2: new-branch push, all-zero before, after=5950589df28aa4be0512d2f38bca25d1192c4bc4
+exit=0
+-- posted payload:
+:ship: *Firstmate main has new changes*
+
+*<https://github.com/kunchenguid/firstmate/pull/8938|#8938 fix: guard composer input from Codex hook dialogs>*
+• Detect Codex hook review pickers and hook browsers, classify them as unknown, and refuse further input while naming the dialog for operator resolution.
+• Add fixture and live coverage for Codex 0.172.0 picker/browser/event screens, including hidden-draft and wrapped-layout cases.
+• Update runtime verification and agent-control documentation for the expanded dialog safeguards.
+
+Engineers: please update your firstmate by running `/updatefirstmate` in your firstmate session.
+== S2: new-branch push, all-zero before, after=97d6310d962d7c7dc47060c546d5f5bd25a1b77b
+exit=0
+-- posted payload:
+:ship: *Firstmate main has new changes*
+
+*<https://github.com/operto/firstmate/pull/1|#1 feat(bin): add opt-in nodeterm canvas views of spawned workers>*
+• Adds `bin/fm-nodeterm-canvas.sh` with `open`, `close`, and `view` verbs. When a home has the local `config/nodeterm-canvas` presence flag, a fresh ship or scout spawn on the tmux backend opens a nodeterm terminal node named for the task. That node attaches read/write to the worker's own tmux window through a private viewer session that links only that window. The node id is saved as `canvas_node=` in the task meta. Once a second view opens, the home's views share one frame labeled `Firstmate workers (&lt;home name&gt;)`. The frame id is stored in `state/.nodeterm-canvas-group` so later...
+
+Engineers: please update your firstmate by running `/updatefirstmate` in your firstmate session.
