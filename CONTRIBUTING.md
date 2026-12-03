@@ -150,7 +150,7 @@ Pushing a new head to a pull request cancels that pull request's still-running C
 A fork can set the repository variable `FM_CI_SKIP_PUSH` to `1` to skip the push run of `CI`, and `FM_CI_SKIP_MACOS` to `1` to skip the stock macOS Bash job, without a tracked edit that drifts from upstream.
 Each skip is a job-level condition, so a skipped job reports success rather than leaving the pull request pending, and with neither variable set every job runs on upstream and on every fork exactly as before.
 Every push to `main` also runs [`.github/workflows/announce-merge.yml`](.github/workflows/announce-merge.yml), which posts one Slack message listing the merged pull requests and telling engineers to run `/updatefirstmate`.
-It posts through the incoming webhook stored in the repository secret `SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL`, which is bound to the target channel.
+It posts through the incoming webhook stored in the repository secret `SLACK_ENG_DEPLOYMENT_WEBHOOK_URL`, which is bound to the target channel.
 With the secret absent, as on forks, the job prints a notice and passes, and an announcement problem never fails `main`; `bin/fm-announce-merge.sh` owns the message format and its own header owns the behavior.
 Use `bin/fm-test-run.sh --list-lanes` for exact lane names and `--help` for `--jobs` rules and required gate-skip flags when reproducing a lane locally.
 Leave the `sleep 0.1` cadence in the suites' bounded condition waits alone.

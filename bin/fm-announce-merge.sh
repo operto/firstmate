@@ -7,7 +7,7 @@
 #
 # announce (run by .github/workflows/announce-merge.yml on every push to main):
 #   Reads EVENT_BEFORE and EVENT_AFTER (the push's commit range), GITHUB_REPOSITORY,
-#   GH_TOKEN, and SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL from the environment. It lists the
+#   GH_TOKEN, and SLACK_ENG_DEPLOYMENT_WEBHOOK_URL from the environment. It lists the
 #   merged pull requests behind the pushed commits through the GitHub API, builds
 #   one message, and posts it to the incoming webhook. The webhook is bound to its
 #   channel, so no channel name appears in code.
@@ -92,8 +92,8 @@ PY
 }
 
 announce() {
-  if [ -z "${SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL:-}" ]; then
-    echo "::notice::SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL is not set; skipping the Slack announcement."
+  if [ -z "${SLACK_ENG_DEPLOYMENT_WEBHOOK_URL:-}" ]; then
+    echo "::notice::SLACK_ENG_DEPLOYMENT_WEBHOOK_URL is not set; skipping the Slack announcement."
     return 0
   fi
   : "${GITHUB_REPOSITORY:?}" "${EVENT_AFTER:?}"
@@ -131,7 +131,7 @@ announce() {
     echo "::warning::Slack announcement could not be built."
     return 0
   fi
-  if ! curl -fsS -X POST -H 'Content-Type: application/json' --data @"$tmp/payload.json" "$SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL" >/dev/null; then
+  if ! curl -fsS -X POST -H 'Content-Type: application/json' --data @"$tmp/payload.json" "$SLACK_ENG_DEPLOYMENT_WEBHOOK_URL" >/dev/null; then
     echo "::warning::Slack announcement failed to post."
   fi
 }

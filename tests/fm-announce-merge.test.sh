@@ -38,7 +38,7 @@ python3 -I -c 'import json,sys; json.dump([{"number":1,"title":"t","url":"u","bo
 long=$(bash "$SCRIPT" format "$TMP_ROOT/long.json" | jq -r .text)
 case "$long" in *'...'*) ;; *) fail "long summary not truncated" ;; esac
 
-out=$(env -u SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL bash "$SCRIPT" announce) || fail "absent secret must exit 0"
+out=$(env -u SLACK_ENG_DEPLOYMENT_WEBHOOK_URL bash "$SCRIPT" announce) || fail "absent secret must exit 0"
 case "$out" in *'::notice::'*skipping*) ;; *) fail "skip notice missing: $out" ;; esac
 
 # announce: stub gh serves a fixed GitHub API (the documented compare, commits/<sha>/pulls,
@@ -75,7 +75,7 @@ chmod +x "$STUBS/gh" "$STUBS/curl"
 run_announce() {  # <before>
   rm -f "$TMP_ROOT/posted.json" "$TMP_ROOT/gh.log"
   PATH="$STUBS:$PATH" GH_LOG="$TMP_ROOT/gh.log" CURL_OUT="$TMP_ROOT/posted.json" \
-    SLACK_ENG_DEPLOYMENTS_WEBHOOK_URL=https://hooks.example/x GITHUB_REPOSITORY=o/r \
+    SLACK_ENG_DEPLOYMENT_WEBHOOK_URL=https://hooks.example/x GITHUB_REPOSITORY=o/r \
     EVENT_BEFORE="$1" EVENT_AFTER=merge bash "$SCRIPT" announce
 }
 
