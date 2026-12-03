@@ -181,6 +181,10 @@ test_index_yields_to_earlier_changed_meta() {
   fm_write_meta "$state/bravo.meta" window=sess:w1:p1
   fm_backend_meta_index_build "$state"
   fm_write_meta "$state/alpha.meta" window=sess:w1:p1
+  # A coarse filesystem clock can give a meta written just after the build the
+  # build's own timestamp; pin that tie so the case never depends on timing.
+  # shellcheck disable=SC2153  # set by fm_backend_meta_index_build in bin/fm-backend.sh
+  touch -r "$FM_BACKEND_META_INDEX_STAMP" "$state/alpha.meta"
   want=$(scan_meta sess:w1:p1 "$state")
   [ "$(fm_backend_meta_for_window sess:w1:p1 "$state")" = "$want" ] \
     || fail "a new earlier meta did not win over the cached hit"
