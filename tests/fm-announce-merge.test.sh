@@ -44,7 +44,8 @@ case "$out" in *'::notice::'*skipping*) ;; *) fail "skip notice missing: $out" ;
 # announce: stub gh serves a fixed GitHub API (the documented compare, commits/<sha>/pulls,
 # and commits/<sha> response shapes) for a push holding one merge commit plus three
 # branch commits of merged PR #1 (one also linked to unmerged PR #9) and one direct
-# commit; stub curl records the posted payload.
+# commit, plus a commit whose lookup fails the way gh does (error body on stdout,
+# non-zero exit); stub curl records the posted payload.
 BEFORE=1111111111111111111111111111111111111111
 STUBS="$TMP_ROOT/stubs"
 mkdir -p "$STUBS"
@@ -56,12 +57,12 @@ echo "$path" >> "$GH_LOG"
 pr1='{"number":1,"title":"feat: canvas views","html_url":"https://github.com/o/r/pull/1","body":"## What Changed\n- Canvas views","merged_at":"2026-01-01T00:00:00Z"}'
 pr9='{"number":9,"title":"draft: abandoned","html_url":"https://github.com/o/r/pull/9","body":"","merged_at":null}'
 case "$path" in
-  repos/o/r/compare/1111111111111111111111111111111111111111...merge) json='{"commits":[{"sha":"b1"},{"sha":"b2"},{"sha":"b3"},{"sha":"direct"},{"sha":"merge"}]}' ;;
+  repos/o/r/compare/1111111111111111111111111111111111111111...merge) json='{"commits":[{"sha":"b1"},{"sha":"b2"},{"sha":"b3"},{"sha":"direct"},{"sha":"gone"},{"sha":"merge"}]}' ;;
   repos/o/r/commits/b1/pulls) json="[$pr1,$pr9]" ;;
   repos/o/r/commits/b2/pulls|repos/o/r/commits/b3/pulls|repos/o/r/commits/merge/pulls) json="[$pr1]" ;;
-  repos/o/r/commits/direct/pulls) json='[]' ;;
+  repos/o/r/commits/direct/pulls|repos/o/r/commits/gone/pulls) json='[]' ;;
   repos/o/r/commits/direct) json='{"html_url":"https://github.com/o/r/commit/direct","commit":{"message":"chore: direct fix\n\nmore detail"}}' ;;
-  *) exit 1 ;;
+  *) echo '{"message":"Not Found","status":"404"}'; exit 1 ;;
 esac
 printf '%s' "$json" | jq -rc "$expr"
 SH
@@ -83,6 +84,7 @@ posted=$(jq -r .text "$TMP_ROOT/posted.json")
 [ "$(grep -o 'pull/1|' <<<"$posted" | wc -l | tr -d ' ')" = 1 ] || fail "PR #1 not listed exactly once: $posted"
 case "$posted" in *'*<https://github.com/o/r/commit/direct|chore: direct fix>*'*) ;; *) fail "direct commit missing: $posted" ;; esac
 case "$posted" in *'pull/9'*|*'more detail'*) fail "unmerged PR or commit body leaked: $posted" ;; esac
+[ "$(grep -c '^\*' <<<"$posted")" = 2 ] || fail "expected exactly two entries (failed lookup must add none): $posted"
 
 for zero in 0000000000000000000000000000000000000000 ""; do
   run_announce "$zero" >/dev/null || fail "announce with before='$zero' failed"

@@ -113,8 +113,9 @@ announce() {
     if [ -n "$prs" ]; then
       printf '%s\n' "$prs" >> "$tmp/prs.ndjson"
     else
-      gh api "repos/$GITHUB_REPOSITORY/commits/$sha" \
-        --jq '{title: (.commit.message | split("\n")[0]), url: .html_url, body: ""}' >> "$tmp/prs.ndjson" 2>/dev/null || true
+      commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" \
+        --jq '{title: (.commit.message | split("\n")[0]), url: .html_url, body: ""}' 2>/dev/null) || commit=
+      [ -z "$commit" ] || printf '%s\n' "$commit" >> "$tmp/prs.ndjson"
     fi
   done
   if ! jq -s 'unique_by(.number // .url)' "$tmp/prs.ndjson" > "$tmp/items.json"; then
