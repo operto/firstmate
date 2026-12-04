@@ -1,0 +1,6 @@
+== target (d76e7afe)
+tie: alpha mtime == stamp mtime -> lookup returns: alpha.meta
+both older than fresh build -> lookup returns: alpha.meta
+== base backend (5853a1d9)
+tie: alpha mtime == stamp mtime -> lookup returns: bravo.meta
+both older than fresh build -> lookup returns: alpha.meta
