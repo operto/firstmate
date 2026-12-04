@@ -1,0 +1,2 @@
+[after] file=tests/fm-daemon.test.sh elapsed=11s peak_rss=646MB rc=0 verdict=finished diagnostics=       0
+[before] file=tests/.zz-baseline-daemon.test.sh elapsed=150s peak_rss=3028MB rc=137 verdict=KILLED: still running after 150s diagnostics=       0
