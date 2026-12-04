@@ -2401,7 +2401,7 @@ test_claude_secondmate_launch_carries_the_attribution_policy() {
 }
 
 # Every Claude launch carries the model/folder/branch/cost status line in its
-# own --settings, unless the home opts out or the project defines its own.
+# own --settings, unless the home opts out (config/claude-statusline-off).
 assert_worker_statusline() {  # <launch-command> <what>
   local launch=$1 what=$2 settings
   settings=$(claude_settings_json_arg "$launch")
