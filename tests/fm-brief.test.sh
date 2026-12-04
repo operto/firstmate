@@ -1297,11 +1297,13 @@ test_canvas_flag_adds_the_kanban_card_section() {
     id="brief-canvas-$kind"
     if [ "$kind" = scout ]; then
       FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" firstmate --scout >/dev/null 2>&1 \
-        && FM_HOME="$off" "$ROOT/bin/fm-brief.sh" "$id" firstmate --scout >/dev/null 2>&1 \
+        || fail "fm-brief.sh $kind scaffold exited non-zero"
+      FM_HOME="$off" "$ROOT/bin/fm-brief.sh" "$id" firstmate --scout >/dev/null 2>&1 \
         || fail "fm-brief.sh $kind scaffold exited non-zero"
     else
       FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" firstmate --mode no-mistakes >/dev/null 2>&1 \
-        && FM_HOME="$off" "$ROOT/bin/fm-brief.sh" "$id" firstmate --mode no-mistakes >/dev/null 2>&1 \
+        || fail "fm-brief.sh $kind scaffold exited non-zero"
+      FM_HOME="$off" "$ROOT/bin/fm-brief.sh" "$id" firstmate --mode no-mistakes >/dev/null 2>&1 \
         || fail "fm-brief.sh $kind scaffold exited non-zero"
     fi
     brief="$home/data/$id/brief.md"
