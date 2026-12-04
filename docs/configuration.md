@@ -14,6 +14,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), [Calm preference](#calm-preference-configcalm), and [canvas worker views](#canvas-worker-views-confignodeterm-canvas) |
 | Persistent secondmates | [Secondmate routes](#secondmate-routes-datasecondmatesmd) |
 | Review bots on owned GitHub pull requests | [Contribution review bots](#contribution-review-bots-configcontribution-review-bots) |
+| Posting ready PRs to a team review channel | [PR announcements](#pr-announcements-configpr-announce) |
 | Stopping idle workers while a PR awaits review, and cleanup on merge | [Park on review](#park-on-review) |
 | Disk reclaimed from a finished task's pool slot | [Pool slot reclaim](#pool-slot-reclaim-configreclaim-pool-slots) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
@@ -985,6 +986,19 @@ It skips persistent secondmate and scout records, a `pr=` the status log never n
 A refused registration, such as a draft, or one cut at the scan's time bound, which reports that the PR merge watch could not be armed, queues one `check: pr-register:` wake for each task, PR and reason before marking it sent, and later sweeps retry without a new wake, so a PR marked ready later is recorded.
 With the file absent, the check sweep does not run the scan, and `pr=` and the merge poll come only from a manual `bin/fm-pr-check.sh <id> <PR url>` run.
 The flag takes effect at the next check sweep, and is a home-local preference that is not inherited by secondmate homes.
+
+## PR announcements (config/pr-announce)
+
+The optional local, gitignored `config/pr-announce` file opts this home into posting each ship task's ready PR to one team chat channel for review.
+It holds `key=value` lines: `channel` names the channel, `channel_id` gives the chat tool's id for it, at least one of the two is required, and an optional `example` gives an `https://` link to a message whose format announcements copy.
+For example, `channel=#review-requests` alone is a complete file.
+The file is the captain's standing approval to post ready PRs to that one channel without asking; it changes no delivery mode or merge authority, and Firstmate posts nowhere else because of it.
+Tasks dispatched together for one ask form a batch, and Firstmate waits until every member has a ready PR or has otherwise ended, then posts one message listing only the batch's PRs that are still open, not drafts, and not yet approved.
+A task dispatched alone is a batch of one and is posted as soon as its PR is ready.
+Firstmate posts through whatever Slack or chat tool its harness provides; when it has none, or the post fails, it tells the captain the list instead.
+The `pr-announce` skill owns that procedure, and [`bin/fm-pr-announce.sh`](../bin/fm-pr-announce.sh)'s `--help` owns the validation rules, the commands, and the batch records it keeps under `state/pr-announce/`.
+With the file absent, the helper refuses every command, no batch records are written, and nothing is posted.
+The file is read on every helper run, is a home-local preference, and is not inherited by secondmate homes.
 
 ## Degraded PR watch (config/pr-degraded-watch)
 
