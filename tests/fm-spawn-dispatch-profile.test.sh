@@ -2465,27 +2465,6 @@ test_claude_statusline_off_flag_omits_the_worker_statusline() {
   pass "config/claude-statusline-off omits the worker status line and keeps the other settings"
 }
 
-test_claude_project_statusline_is_not_overridden() {
-  local rec id out status launch
-  id=profile-claude-project-statusline-z32
-  rec=$(make_spawn_case profile-claude-project-statusline claude "$id")
-  read_case_record "$rec"
-  # Pushed to the fixture origin, whose base the spawn refreshes the worktree to.
-  mkdir -p "$PROJ_DIR/.claude"
-  printf '%s\n' '{"statusLine":{"type":"command","command":"echo project"}}' > "$PROJ_DIR/.claude/settings.json"
-  git -C "$PROJ_DIR" add .claude/settings.json
-  git -C "$PROJ_DIR" -c user.name=t -c user.email=t@example.invalid commit -q -m 'project status line'
-  git -C "$PROJ_DIR" push -q origin HEAD
-
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
-  status=$?
-  expect_code 0 "$status" "claude spawn into a project with its own statusLine should succeed"$'\n'"$out"
-  launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
-  [ -f "$WT_DIR/.claude/settings.json" ] || fail "fixture worktree does not hold the project's settings.json"
-  assert_no_worker_statusline "$launch" "project-statusline claude"
-  pass "a project's own statusLine is left in force"
-}
-
 test_non_claude_launch_has_no_worker_statusline() {
   local rec id out status launch
   id=profile-codex-statusline-z33
@@ -3232,7 +3211,6 @@ test_keep_ai_trailers_reaches_secondmate_crew_launches
 test_claude_secondmate_launch_carries_the_attribution_policy
 test_claude_ship_scout_and_secondmate_launches_carry_the_worker_statusline
 test_claude_statusline_off_flag_omits_the_worker_statusline
-test_claude_project_statusline_is_not_overridden
 test_non_claude_launch_has_no_worker_statusline
 test_active_dispatch_profile_does_not_block_secondmate_launch
 

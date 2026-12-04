@@ -2974,7 +2974,7 @@ launch_template() {
   # stay in force.
   # Both forms also carry the model/folder/branch/cost statusLine that
   # claude_statusline_member builds, unless config/claude-statusline-off is
-  # present or the project defines its own statusLine.
+  # present; it applies only to the launched worker session.
   # __CLAUDEPERMFLAG__ is the permission flag config/claude-permission-mode
   # selects (header above): --dangerously-skip-permissions by default, or
   # --permission-mode auto when configured.
@@ -4026,15 +4026,13 @@ json_escape() {
 
 # claude_statusline_member prints the `"statusLine":{...}` settings member that
 # shows model, folder, branch, and cost through bin/fm-claude-statusline.sh, or
-# nothing when config/claude-statusline-off is present or the project's own
-# .claude/settings.json or .claude/settings.local.json in $WT already names a
-# statusLine (a --settings value would otherwise override it). The command
+# nothing when config/claude-statusline-off is present. As a per-launch
+# --settings member it applies only to the launched worker session. The command
 # double-quotes the script path for the shell Claude Code runs it in.
 # docs/configuration.md "Claude worker status line" owns the contract.
 claude_statusline_member() {
   local cmd
   [ "$CLAUDE_STATUSLINE_OFF" != 1 ] || return 0
-  ! grep -qsF '"statusLine"' "$WT/.claude/settings.json" "$WT/.claude/settings.local.json" || return 0
   cmd=$(printf '%s' "$FM_ROOT/bin/fm-claude-statusline.sh" | sed 's/[\\"$`]/\\&/g')
   printf '"statusLine":{"type":"command","command":"%s"}' "$(json_escape "\"$cmd\"")"
 }

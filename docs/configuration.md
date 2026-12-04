@@ -2148,8 +2148,7 @@ Per-machine Cursor `cli-config.json` attribution-off is not this contract: it do
 ### Claude worker status line (config/claude-statusline-off)
 
 Every Claude ship, scout, and secondmate Firstmate launches shows a two-row Claude Code [status line](https://code.claude.com/docs/en/statusline): the model name and working folder on the first row, and the git branch and session cost on the second.
-Firstmate adds it as a `statusLine` member of the same per-launch `--settings` value that carries `feedbackDrafts`, so it never writes the project's `.claude/settings.json` or the user's `~/.claude/settings.json`; for the launched worker it takes the place of any user-scope status line.
-A project whose own `.claude/settings.json` or `.claude/settings.local.json` defines a `statusLine` keeps it, because the launch then omits Firstmate's.
+Firstmate adds it as a `statusLine` member of the same per-launch `--settings` value that carries `feedbackDrafts`, so it never writes the project's `.claude/settings.json` or the user's `~/.claude/settings.json`; it applies only to the launched worker sessions, where it takes the place of any user- or project-scope status line.
 The optional local, gitignored `config/claude-statusline-off` presence flag turns the status line off for this home's Claude launches; it takes effect on the next spawn or relaunch and is not inherited by secondmate homes.
 Other harnesses are unaffected.
 In the nodeterm canvas a worker is a terminal node whose top bar shows its title, session name, and run state but none of these four fields, so the status line is where they appear there too.

@@ -4,9 +4,9 @@
 # Usage: Claude Code runs this as a `statusLine` command and pipes its
 # status-line session JSON to stdin (https://code.claude.com/docs/en/statusline).
 # bin/fm-spawn.sh wires it into the per-launch --settings of every Claude ship,
-# scout, and secondmate unless config/claude-statusline-off is present or the
-# project's own .claude/settings.json or .claude/settings.local.json defines a
-# statusLine; docs/configuration.md "Claude worker status line" owns that
+# scout, and secondmate unless config/claude-statusline-off is present; the
+# per-launch statusLine applies only to those worker sessions.
+# docs/configuration.md "Claude worker status line" owns that
 # contract.
 #
 # Output, two rows (each echo is one status-line row):
