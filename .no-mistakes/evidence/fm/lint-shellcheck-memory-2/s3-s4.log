@@ -1,0 +1,29 @@
+## S3: default bounds, small root (no false-positive kill)
+fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
+fm-lint.sh: full ShellCheck extended analysis enabled
+EXIT=0
+meta	root_resident_ceiling_kib	8388608
+meta	resident_ceiling_measure	footprint
+meta	root_local_deadline_seconds	1200
+end	1	bin/fm-timeout-lib.sh	0	full	1796670676248	1796670676522	274	0	ok	unavailable	1
+## S4: invalid bounds refused
+> FM_LINT_ROOT_RESIDENT_KIB=0
+fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
+fm-lint.sh: full ShellCheck extended analysis enabled
+fm-lint.sh: FM_LINT_ROOT_RESIDENT_KIB must be a positive integer, got 0.
+EXIT=2
+> FM_LINT_ROOT_RESIDENT_KIB=abc
+fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
+fm-lint.sh: full ShellCheck extended analysis enabled
+fm-lint.sh: FM_LINT_ROOT_RESIDENT_KIB must be a positive integer, got abc.
+EXIT=2
+> FM_LINT_ROOT_LOCAL_SECONDS=0
+fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
+fm-lint.sh: full ShellCheck extended analysis enabled
+fm-lint.sh: FM_LINT_ROOT_LOCAL_SECONDS must be a positive integer, got 0.
+EXIT=2
+> FM_LINT_ROOT_LOCAL_SECONDS=-5
+fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
+fm-lint.sh: full ShellCheck extended analysis enabled
+fm-lint.sh: FM_LINT_ROOT_LOCAL_SECONDS must be a positive integer, got -5.
+EXIT=2

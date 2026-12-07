@@ -1,0 +1,27 @@
+fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
+fm-lint.sh: full ShellCheck extended analysis enabled
+fm-lint: end bin/fm-bootstrap.sh reason=memory rc=251 duration_ms=12421 rss_kib=212432
+fm-lint: bin/fm-bootstrap.sh hit the memory ceiling with --external-sources (reason=memory rc=251); retried without it; fallback reason=memory rc=251
+fm-lint.sh: resident memory ceiling: footprint sample of 204224 KiB passed 200000 KiB; root ended
+fm-lint.sh: resident memory ceiling: footprint sample of 212432 KiB passed 200000 KiB; root ended
+fm-lint: bin/fm-promote.sh hit the memory ceiling with --external-sources (reason=memory rc=251); retried without it; fallback passed with cross-file codes excluded (SC1091,SC2034,SC2153,SC2329)
+fm-lint.sh: resident memory ceiling: footprint sample of 237040 KiB passed 200000 KiB; root ended
+       15.20 real        11.64 user         1.88 sys
+           252772352  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              136250  page reclaims
+                1068  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                  57  signals received
+                 553  voluntary context switches
+              226859  involuntary context switches
+           232874113  instructions retired
+           238817210  cycles elapsed
+             3162496  peak memory footprint
+EXIT=251

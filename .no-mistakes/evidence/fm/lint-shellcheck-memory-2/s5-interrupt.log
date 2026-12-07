@@ -1,0 +1,8 @@
+in flight before TERM:
+78318 78307 ~/.local/bin/shellcheck --norc --external-sources -- bin/fm-bootstrap.sh
+78319 78309 ~/.local/bin/shellcheck --norc --external-sources -- bin/fm-promote.sh
+fm-lint exit=143
+shellcheck processes after TERM:
+none
+perl watchdogs after TERM:
+none
