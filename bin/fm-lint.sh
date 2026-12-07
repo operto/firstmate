@@ -80,13 +80,17 @@
 # named error, so a required-bounds run never lints uncapped. Without
 # FM_LINT_REQUIRE_BOUNDS (a local developer lint, including the no-mistakes
 # lint step) each root still runs in its own ShellCheck process with identical
-# diagnostics and no wall deadline, but under a resident-memory watchdog
+# diagnostics, but under a resident-memory watchdog
 # instead of the address-space limit, which hosts like macOS cannot apply at
 # all. The watchdog samples the root's memory once a second (physical
 # footprint on macOS, which counts compressed and swapped pages; VmRSS plus
 # VmSwap on Linux; ps RSS elsewhere) and ends a root that passes
 # FM_LINT_ROOT_RESIDENT_KIB (default 8388608 = 8 GiB, the usable heap CI's
 # address-space limit leaves) as a memory failure, which takes the retry below.
+# The same watchdog also ends a root that runs past its local wall deadline,
+# FM_LINT_ROOT_LOCAL_SECONDS (default 1200), so a swap-thrashing root below the
+# ceiling cannot run for hours; that also counts as a memory failure and takes
+# the retry below, which runs under a fresh local deadline of its own.
 #
 # If a source-following root exits with a memory failure, it is retried once
 # without --external-sources under the same memory ceiling and, when bounded,
@@ -95,7 +99,8 @@
 # with an explicit memory-fallback reason and warning; only the same
 # cross-file-dependent codes omitted in local no-source lint are excluded.
 # Other findings and failed retries still fail lint. The retry's diagnostics
-# replace the failed attempt's output; peak RSS is the maximum of both attempts.
+# replace the failed attempt's output, which keeps only its local watchdog
+# line; peak RSS is the maximum of both attempts.
 #
 # Per-root evidence is incremental: workers append begin/end records (root,
 # mode, shard, start, end, duration, final exit status, reason, peak RSS when
@@ -279,16 +284,16 @@ fm_lint_exec_root() {  # <path> <stdout-file> <stderr-file> <rss-file> <seconds>
   else
     # The resident watchdog keeps the root in the worker's process group, where
     # the owner's group sweep reaches it directly. It forwards a TERM, INT, or
-    # HUP it receives to the root, and ends a root past the ceiling with GHC's
-    # heap-exhaustion status. Its samplers discard stderr, so a root that exits
-    # mid-sample adds nothing to the root's diagnostics.
+    # HUP it receives to the root, and ends a root past the ceiling or its local
+    # wall deadline with GHC's heap-exhaustion status. Its samplers discard
+    # stderr, so a root that exits mid-sample adds nothing to the diagnostics.
     # shellcheck disable=SC2016 # Perl, not the shell, expands these variables.
     "${FM_LINT_PERL_BIN:-perl}" -MPOSIX=WNOHANG -MTime::HiRes=time -e '
-      my ($rss_file, $ceiling, $measure, $grace) = splice @ARGV, 0, 4;
+      my ($rss_file, $ceiling, $measure, $grace, $deadline) = splice @ARGV, 0, 5;
       my $child = fork;
       exit 127 unless defined $child;
       if (!$child) { exec { $ARGV[0] } @ARGV; exit 127 }
-      my ($peak, $breach, $kill_at, $next) = (0, 0, 0, time + 1);
+      my ($peak, $breach, $expired, $kill_at, $next, $deadline_at) = (0, 0, 0, 0, time + 1, time + $deadline);
       for my $sig (qw(TERM INT HUP)) {
         $SIG{$sig} = sub { kill $sig, $child; $kill_at ||= time + $grace };
       }
@@ -324,12 +329,18 @@ fm_lint_exec_root() {  # <path> <stdout-file> <stderr-file> <rss-file> <seconds>
             print STDERR "fm-lint.sh: resident memory ceiling: $measure sample of $breach KiB passed $ceiling KiB; root ended\n";
             exit 251;
           }
+          if ($expired) {
+            print STDERR "fm-lint.sh: local wall deadline: root ran past ${deadline}s; root ended\n";
+            exit 251;
+          }
           exit(($status & 127) ? 128 + ($status & 127) : $status >> 8);
         }
         exit 127 if $done == -1;
         my $now = time;
         if ($kill_at) {
           kill "KILL", $child if $now >= $kill_at;
+        } elsif ($now >= $deadline_at) {
+          $expired = 1; $kill_at = $now + $grace; kill "TERM", $child;
         } elsif ($now >= $next) {
           my $kib = sample();
           if (defined $kib) {
@@ -341,7 +352,8 @@ fm_lint_exec_root() {  # <path> <stdout-file> <stderr-file> <rss-file> <seconds>
         select undef, undef, undef, 0.05;
       }
     ' -- "$rss_file" "$FM_LINT_INTERNAL_RESIDENT_KIB" "$FM_LINT_INTERNAL_RESIDENT_MEASURE" \
-      "$FM_LINT_INTERNAL_GRACE" "$FM_LINT_SHELLCHECK" "$@" -- "$path" > "$root_out" 2> "$root_err" &
+      "$FM_LINT_INTERNAL_GRACE" "$FM_LINT_INTERNAL_LOCAL_SECS" \
+      "$FM_LINT_SHELLCHECK" "$@" -- "$path" > "$root_out" 2> "$root_err" &
     FM_LINT_WORKER_RUN_PID=$!
     wait "$FM_LINT_WORKER_RUN_PID" || invocation_rc=$?
     FM_LINT_WORKER_RUN_PID=
@@ -416,6 +428,8 @@ fm_lint_run_root() {  # <index> <path> <output-dir> <shard-index>
       printf '; fallback reason=%s rc=%s\n' "$reason" "$invocation_rc" \
         >> "$output_dir/shard.$shard_index.out"
     fi
+    grep '^fm-lint\.sh: \(resident memory ceiling\|local wall deadline\): ' "$root_err" \
+      >> "$output_dir/shard.$shard_index.out" || true
     cat "$fallback_out" "$fallback_err" >> "$output_dir/shard.$shard_index.out"
   else
     rss_kib=$(fm_lint_root_rss "$rss_file")
@@ -1214,11 +1228,13 @@ ROOT_MEMORY_KIB=${FM_LINT_ROOT_MEMORY_KIB:-12582912}
 # Local runs cannot lean on that address-space limit (macOS rejects ulimit -v),
 # so the resident watchdog bounds each root at the heap it leaves usable.
 ROOT_RESIDENT_KIB=${FM_LINT_ROOT_RESIDENT_KIB:-8388608}
+ROOT_LOCAL_SECONDS=${FM_LINT_ROOT_LOCAL_SECONDS:-1200}
 for bound_pair in \
   "FM_LINT_ROOT_SECONDS=$ROOT_SECONDS" \
   "FM_LINT_ROOT_GRACE=$ROOT_GRACE" \
   "FM_LINT_ROOT_MEMORY_KIB=$ROOT_MEMORY_KIB" \
-  "FM_LINT_ROOT_RESIDENT_KIB=$ROOT_RESIDENT_KIB"; do
+  "FM_LINT_ROOT_RESIDENT_KIB=$ROOT_RESIDENT_KIB" \
+  "FM_LINT_ROOT_LOCAL_SECONDS=$ROOT_LOCAL_SECONDS"; do
   case "${bound_pair#*=}" in
     ''|0*|*[!0-9]*)
       printf 'fm-lint.sh: %s must be a positive integer, got %s.\n' \
@@ -1325,8 +1341,10 @@ fi
 # swapped pages a growing ShellCheck heap is pushed into under memory pressure.
 RESIDENT_MEASURE=none
 resident_ceiling_meta=none
+local_deadline_meta=none
 if [ "${FM_LINT_REQUIRE_BOUNDS:-0}" != 1 ]; then
   resident_ceiling_meta=$ROOT_RESIDENT_KIB
+  local_deadline_meta=$ROOT_LOCAL_SECONDS
   if [ "$(uname)" = Darwin ] && [ -x /usr/bin/footprint ]; then
     RESIDENT_MEASURE=footprint
   elif [ -r /proc/self/status ]; then
@@ -1350,6 +1368,7 @@ fi
   printf 'meta\t%s\t%s\n' 'root_memory_limit_kib' "$root_memory_meta"
   printf 'meta\t%s\t%s\n' 'root_resident_ceiling_kib' "$resident_ceiling_meta"
   printf 'meta\t%s\t%s\n' 'resident_ceiling_measure' "$RESIDENT_MEASURE"
+  printf 'meta\t%s\t%s\n' 'root_local_deadline_seconds' "$local_deadline_meta"
   printf 'meta\t%s\t%s\n' 'timing_mechanism' "$BOUND_MECH"
 } >> "$ROOTS_LOG"
 
@@ -1433,6 +1452,7 @@ fm_lint_run_worker() {  # <worker-index>
     FM_LINT_INTERNAL_MEMORY_KIB="$ROOT_MEMORY_KIB"
     FM_LINT_INTERNAL_RESIDENT_KIB="$ROOT_RESIDENT_KIB"
     FM_LINT_INTERNAL_RESIDENT_MEASURE="$RESIDENT_MEASURE"
+    FM_LINT_INTERNAL_LOCAL_SECS="$ROOT_LOCAL_SECONDS"
     FM_LINT_INTERNAL_ROOT_SECS="$ROOT_SECONDS"
     FM_LINT_INTERNAL_GRACE="$ROOT_GRACE"
     FM_LINT_INTERNAL_ROOTS_LOG="$ROOTS_LOG"
@@ -1643,6 +1663,7 @@ EOF
     printf 'root_memory_limit_kib\t%s\n' "$root_memory_meta"
     printf 'root_resident_ceiling_kib\t%s\n' "$resident_ceiling_meta"
     printf 'resident_ceiling_measure\t%s\n' "$RESIDENT_MEASURE"
+    printf 'root_local_deadline_seconds\t%s\n' "$local_deadline_meta"
     printf 'root_timing_mechanism\t%s\n' "$BOUND_MECH"
     printf 'root_count\t%s\n' "$ROOT_COUNT"
     printf 'direct_lines\t%s\n' "$direct_lines"

@@ -1861,6 +1861,73 @@ SH
   pass "a local root past its resident ceiling is ended and takes the no-source memory retry"
 }
 
+# A thrashing root can stay under the resident ceiling and still run for hours,
+# so the local watchdog also ends a root at its wall deadline and hands it to
+# the same no-source retry, which runs under a fresh deadline of its own.
+test_local_wall_deadline_ends_root_and_takes_memory_retry() {
+  local tmp fakebin fixture out rc start end duration_ms
+  tmp=$(fm_test_tmproot fm-lint-local-deadline)
+  fakebin=$(fm_fakebin "$tmp")
+  fixture="$tmp/slow.sh"
+  printf '#!/usr/bin/env bash\n# shellcheck source=lib.sh\nexit 0\n' > "$fixture"
+  cat > "$fakebin/shellcheck" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --version ]; then
+  printf 'ShellCheck - shell script analysis tool\nversion: 0.11.0\n'
+  exit 0
+fi
+follow=no
+for arg in "$@"; do
+  [ "$arg" != --external-sources ] || follow=yes
+done
+if [ "$follow" = yes ] || [ -n "${FM_TEST_SLEEP_ALWAYS:-}" ]; then
+  exec sleep 60
+fi
+exit 0
+SH
+  chmod +x "$fakebin/shellcheck"
+
+  rc=0
+  start=$(date +%s)
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 FM_LINT_ROOT_LOCAL_SECONDS=2 \
+    "$LINT" --telemetry "$tmp/once.tsv" "$fixture" 2>&1) || rc=$?
+  end=$(date +%s)
+  [ "$rc" -eq 0 ] || fail "a clean no-source retry after the local deadline did not pass"$'\n'"$out"
+  [ $((end - start)) -lt 15 ] || fail "the deadline-bound root ran $((end - start))s against a 2s deadline"
+  assert_contains "$out" "local wall deadline: root ran past 2s" \
+    "the deadline kill was not named on the root's stderr"
+  assert_contains "$out" "retried without it; fallback passed" \
+    "the deadline kill did not take the no-source retry"
+  awk -F '\t' '$1 == "end" && $3 ~ /slow\.sh$/ && $9 == 0 && $10 == "memory-fallback" && $12 == 0 { found=1 } END { exit !found }' \
+    "$tmp/once.roots.tsv" || fail "the deadline-bound root was not recorded as a fallback without sources"
+  duration_ms=$(awk -F '\t' '$1 == "end" && $3 ~ /slow\.sh$/ { print $8 }' "$tmp/once.roots.tsv")
+  [ "$duration_ms" -ge 2000 ] && [ "$duration_ms" -lt 10000 ] \
+    || fail "the deadline-bound root ran ${duration_ms}ms, expected near the 2s deadline"
+  assert_grep $'meta\troot_local_deadline_seconds\t2' "$tmp/once.roots.tsv" \
+    "the sidecar did not record the local deadline"
+  assert_grep $'root_local_deadline_seconds\t2' "$tmp/once.tsv" \
+    "the telemetry did not record the local deadline"
+
+  rc=0
+  start=$(date +%s)
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 FM_LINT_ROOT_LOCAL_SECONDS=2 FM_TEST_SLEEP_ALWAYS=1 \
+    "$LINT" --telemetry "$tmp/both.tsv" "$fixture" 2>&1) || rc=$?
+  end=$(date +%s)
+  [ "$rc" -ne 0 ] || fail "a retry past the local deadline unexpectedly passed"
+  [ $((end - start)) -lt 20 ] || fail "the retry ran unbounded: $((end - start))s against a 2s deadline"
+  assert_contains "$out" "fallback reason=memory rc=251" "the retry past its deadline was not a named failure"
+  assert_contains "$out" "slow.sh" "the failed retry did not name the root"
+  awk -F '\t' '$1 == "end" && $3 ~ /slow\.sh$/ && $10 == "memory" { found=1 } END { exit !found }' \
+    "$tmp/both.roots.tsv" || fail "the sidecar did not record the over-deadline retry by name"
+
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_ROOT_LOCAL_SECONDS=abc "$LINT" "$fixture" 2>&1) || rc=$?
+  [ "$rc" -eq 2 ] || fail "an invalid local deadline exited $rc, expected 2"
+  assert_contains "$out" "FM_LINT_ROOT_LOCAL_SECONDS must be a positive integer" \
+    "the invalid local deadline was not named"
+  pass "a local root past its wall deadline is ended and takes the bounded no-source retry"
+}
+
 test_memory_failure_retries_without_external_sources() {
   local tmp fakebin fixture out rc log rss_kib require_bounds=0 mode
   local -a modes=(0)
@@ -1921,6 +1988,8 @@ SH
         "the bounded fallback did not enforce bounds"
       assert_grep $'meta\troot_resident_ceiling_kib\tnone' "$tmp/pass.$mode.roots.tsv" \
         "the bounded fallback also ran the local resident watchdog"
+      assert_grep $'meta\troot_local_deadline_seconds\tnone' "$tmp/pass.$mode.roots.tsv" \
+        "the bounded fallback also recorded the local wall deadline"
       case "$rss_kib" in ''|*[!0-9]*) fail "the fallback attempts lost per-root RSS reporting: $rss_kib" ;; esac
     else
       assert_grep $'meta\tbounds_enforced\t0' "$tmp/pass.$mode.roots.tsv" \
@@ -2388,6 +2457,7 @@ test_worker_trees_stop_on_signal
 test_root_deadline_names_the_root_and_reaps_the_tree
 test_root_memory_limit_reports_a_named_death
 test_local_resident_ceiling_ends_root_and_takes_memory_retry
+test_local_wall_deadline_ends_root_and_takes_memory_retry
 test_memory_failure_retries_without_external_sources
 test_memory_fallback_spends_only_the_remaining_root_deadline
 test_memory_evidence_outranks_findings_and_signal_reasons
