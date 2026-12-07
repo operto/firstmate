@@ -1778,6 +1778,89 @@ test_root_memory_limit_reports_a_named_death() {
   pass "a root refused by its enforced memory limit fails by name with a memory reason"
 }
 
+# A local run has no address-space limit to rely on (macOS rejects ulimit -v),
+# so the resident watchdog must end a root that holds memory past its ceiling
+# and hand it to the same no-source retry the address-space limit takes in CI.
+test_local_resident_ceiling_ends_root_and_takes_memory_retry() {
+  local tmp fakebin fixture out rc duration_ms rss_kib
+  tmp=$(fm_test_tmproot fm-lint-resident-ceiling)
+  fakebin=$(fm_fakebin "$tmp")
+  fixture="$tmp/heavy.sh"
+  printf '#!/usr/bin/env bash\n# shellcheck source=lib.sh\nexit 0\n' > "$fixture"
+  # The stub becomes the process holding the memory (exec), as ShellCheck is a
+  # single process; it holds 256 MiB for three seconds, longer than the
+  # watchdog's first sample, and holds it again without --external-sources
+  # only when FM_TEST_HOLD_ALWAYS asks it to.
+  cat > "$fakebin/shellcheck" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --version ]; then
+  printf 'ShellCheck - shell script analysis tool\nversion: 0.11.0\n'
+  exit 0
+fi
+follow=no
+for arg in "$@"; do
+  [ "$arg" != --external-sources ] || follow=yes
+done
+if [ "$follow" = yes ] || [ -n "${FM_TEST_HOLD_ALWAYS:-}" ]; then
+  exec perl -e 'my $held = "x" x (256 * 1048576); sleep 3'
+fi
+exit 0
+SH
+  chmod +x "$fakebin/shellcheck"
+
+  # Control: under the default ceiling the held memory is unremarkable, so the
+  # root ends ok after its hold and any memory reason below comes from the cap.
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 \
+    "$LINT" --telemetry "$tmp/control.tsv" "$fixture" 2>&1) || rc=$?
+  [ "$rc" -eq 0 ] || fail "the holder root failed under the default ceiling"$'\n'"$out"
+  awk -F '\t' '$1 == "end" && $3 ~ /heavy\.sh$/ && $10 == "ok" && $12 == 1 { found=1 } END { exit !found }' \
+    "$tmp/control.roots.tsv" || fail "the uncapped holder root did not complete ok with sources followed"
+  assert_grep $'meta\troot_resident_ceiling_kib\t8388608' "$tmp/control.roots.tsv" \
+    "the local run did not record its default resident ceiling"
+  awk -F '\t' '$1 == "meta" && $2 == "resident_ceiling_measure" && $3 ~ /^(footprint|proc|rss)$/ { found=1 } END { exit !found }' \
+    "$tmp/control.roots.tsv" || fail "the local run did not record a resident measure"
+
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 FM_LINT_ROOT_RESIDENT_KIB=65536 \
+    "$LINT" --telemetry "$tmp/capped.tsv" "$fixture" 2>&1) || rc=$?
+  [ "$rc" -eq 0 ] || fail "a clean no-source retry after a resident-ceiling kill did not pass"$'\n'"$out"
+  assert_contains "$out" "hit the memory ceiling with --external-sources (reason=memory rc=251)" \
+    "the resident-ceiling kill did not take the memory retry"
+  assert_contains "$out" "fallback passed with cross-file codes excluded (SC1091,SC2034,SC2153,SC2329)" \
+    "the narrower retry result was not disclosed"
+  awk -F '\t' '$1 == "end" && $3 ~ /heavy\.sh$/ && $9 == 0 && $10 == "memory-fallback" && $12 == 0 { found=1 } END { exit !found }' \
+    "$tmp/capped.roots.tsv" || fail "the capped root was not recorded as a memory fallback"
+  rss_kib=$(awk -F '\t' '$1 == "end" && $3 ~ /heavy\.sh$/ { print $11 }' "$tmp/capped.roots.tsv")
+  case "$rss_kib" in
+    ''|*[!0-9]*) fail "the watchdog did not record the sampled peak: $rss_kib" ;;
+  esac
+  [ "$rss_kib" -gt 65536 ] || fail "the recorded peak $rss_kib KiB never passed the 65536 KiB ceiling"
+  # Both attempts together must finish inside the first attempt's 3s hold.
+  duration_ms=$(awk -F '\t' '$1 == "end" && $3 ~ /heavy\.sh$/ { print $8 }' "$tmp/capped.roots.tsv")
+  [ "$duration_ms" -lt 3000 ] \
+    || fail "the capped root ran ${duration_ms}ms instead of being ended at the ceiling"
+
+  # A retry that still passes the ceiling fails lint by name with a memory
+  # reason instead of hanging or passing.
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 FM_LINT_ROOT_RESIDENT_KIB=65536 \
+    FM_TEST_HOLD_ALWAYS=1 "$LINT" --telemetry "$tmp/both.tsv" "$fixture" 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "a retry past the resident ceiling unexpectedly passed"
+  assert_contains "$out" "fallback reason=memory rc=251" "the failed retry was not classified as memory"
+  assert_contains "$out" "resident memory ceiling" "the failed retry did not explain the watchdog kill"
+  assert_contains "$out" "heavy.sh" "the failed retry did not name the root"
+  awk -F '\t' '$1 == "end" && $3 ~ /heavy\.sh$/ && $10 == "memory" { found=1 } END { exit !found }' \
+    "$tmp/both.roots.tsv" || fail "the sidecar did not record the over-ceiling retry by name"
+
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_ROOT_RESIDENT_KIB=0 "$LINT" "$fixture" 2>&1) || rc=$?
+  [ "$rc" -eq 2 ] || fail "a zero resident ceiling exited $rc, expected 2"
+  assert_contains "$out" "FM_LINT_ROOT_RESIDENT_KIB must be a positive integer" \
+    "the invalid resident ceiling was not named"
+  pass "a local root past its resident ceiling is ended and takes the no-source memory retry"
+}
+
 test_memory_failure_retries_without_external_sources() {
   local tmp fakebin fixture out rc log rss_kib require_bounds=0 mode
   local -a modes=(0)
@@ -1836,11 +1919,14 @@ SH
     if [ "$mode" -eq 1 ]; then
       assert_grep $'meta\tbounds_enforced\t1' "$tmp/pass.$mode.roots.tsv" \
         "the bounded fallback did not enforce bounds"
+      assert_grep $'meta\troot_resident_ceiling_kib\tnone' "$tmp/pass.$mode.roots.tsv" \
+        "the bounded fallback also ran the local resident watchdog"
       case "$rss_kib" in ''|*[!0-9]*) fail "the fallback attempts lost per-root RSS reporting: $rss_kib" ;; esac
     else
       assert_grep $'meta\tbounds_enforced\t0' "$tmp/pass.$mode.roots.tsv" \
-        "the unbounded fallback unexpectedly enforced bounds"
-      [ "$rss_kib" = unavailable ] || fail "the unbounded fallback unexpectedly reported RSS: $rss_kib"
+        "the local fallback unexpectedly enforced the required bounds"
+      assert_grep $'meta\troot_resident_ceiling_kib\t8388608' "$tmp/pass.$mode.roots.tsv" \
+        "the local fallback did not run under the resident watchdog"
     fi
   done
 
@@ -2195,7 +2281,9 @@ test_roots_sidecar_records_per_root_lifecycle() {
   grep -q $'^meta\troot_deadline_seconds\tunbounded$' "$roots_log" \
     || fail "the sidecar did not record the unbounded deadline state"
   grep -q $'^meta\troot_memory_limit_kib\tunbounded$' "$roots_log" \
-    || fail "the sidecar did not record the unbounded memory state"
+    || fail "the sidecar did not record the unapplied address-space limit"
+  grep -q $'^meta\troot_resident_ceiling_kib\t8388608$' "$roots_log" \
+    || fail "the sidecar did not record the local resident ceiling"
   grep -q $'^meta\troots_completed\t3$' "$roots_log" \
     || fail "the sidecar did not count three completed roots"
   [ "$(grep -c '^begin' "$roots_log")" -eq 3 ] \
@@ -2299,6 +2387,7 @@ test_jobs_are_deterministic_and_complete
 test_worker_trees_stop_on_signal
 test_root_deadline_names_the_root_and_reaps_the_tree
 test_root_memory_limit_reports_a_named_death
+test_local_resident_ceiling_ends_root_and_takes_memory_retry
 test_memory_failure_retries_without_external_sources
 test_memory_fallback_spends_only_the_remaining_root_deadline
 test_memory_evidence_outranks_findings_and_signal_reasons
