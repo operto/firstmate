@@ -7943,6 +7943,25 @@ fi
 # launch and the launch-env-allowlist `env -i` wrapper.
 LAUNCH="export FM_TASK_INBOX=$(shell_quote "$STATE_REAL/$ID.inbox"); $LAUNCH"
 LAUNCH="export COMPACT_ADVISER_DISABLE=1; $LAUNCH"
+# A worker never inherits a nodeterm canvas identity from its pane: a pane made
+# by a tmux server started inside nodeterm carries the supervisor's own
+# NODETERM_NODE_ID, so the worker's nodeterm hooks and canvas calls would act as
+# the supervisor's node. With canvas views on (docs/configuration.md "Canvas
+# worker views"), a claude or codex ship or scout on tmux instead takes the id
+# of the node its own view records, waiting briefly at launch because that view
+# opens just after the launch is sent; without a recorded node it starts with
+# no canvas identity.
+LAUNCH_NODETERM="unset NODETERM_NODE_ID NODETERM_AGENT_ID"
+if [ -e "$CONFIG/nodeterm-canvas" ] && [ "$BACKEND" = tmux ] && { [ "$KIND" = ship ] || [ "$KIND" = scout ]; }; then
+  case "$HARNESS" in
+  claude | codex)
+    canvas_node_wait=20
+    [ "$RELAUNCH" -eq 0 ] || canvas_node_wait=0
+    LAUNCH_NODETERM="NODETERM_NODE_ID=\$(FM_HOME=$(shell_quote "$FM_HOME") FM_STATE_OVERRIDE=$(shell_quote "$STATE") FM_CONFIG_OVERRIDE=$(shell_quote "$CONFIG") $(shell_quote "$FM_ROOT/bin/fm-nodeterm-canvas.sh") node-id $(shell_quote "$ID") $canvas_node_wait 2>/dev/null); if [ -n \"\$NODETERM_NODE_ID\" ]; then NODETERM_AGENT_ID=$HARNESS; export NODETERM_NODE_ID NODETERM_AGENT_ID; else $LAUNCH_NODETERM; fi"
+    ;;
+  esac
+fi
+LAUNCH="$LAUNCH_NODETERM; $LAUNCH"
 # When the live-harness gate has exported DISABLE_AUTOUPDATER into this spawn's
 # own environment, carry it into the launch command text so Claude Code's
 # auto-updater cannot rewrite the shared binary during a live run. Embedding the

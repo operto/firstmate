@@ -18,6 +18,9 @@
 #   bin/fm-watch.sh     sync, once per poll cycle, guarded by the same test
 #   bin/fm-teardown.sh  close <task>, guarded by the task record carrying
 #                       canvas_node=
+#   the worker launch   node-id <task> [<wait-seconds>], through the launch
+#                       prefix bin/fm-spawn.sh writes for a claude or codex
+#                       ship or scout on tmux while the flag is present
 #   the worker itself   card <task> <column>, as its brief instructs
 #                       (bin/fm-brief.sh adds that section while the flag
 #                       is present)
@@ -26,6 +29,7 @@
 #   fm-nodeterm-canvas.sh open <task>
 #   fm-nodeterm-canvas.sh sync
 #   fm-nodeterm-canvas.sh card <task> <column>
+#   fm-nodeterm-canvas.sh node-id <task> [<wait-seconds>]
 #   fm-nodeterm-canvas.sh close <task>
 #   fm-nodeterm-canvas.sh view <tmux-socket> <window-target> <viewer-session>
 #   fm-nodeterm-canvas.sh check-group <label>
@@ -107,6 +111,15 @@
 # id from the caller or from NODETERM_NODE_ID: a worker launched in a tmux
 # window inherits the supervisor's own node id there, not its view's.
 #
+# node-id prints the task's recorded canvas_node=, polling its record every
+# 0.2 seconds for up to <wait-seconds> (default 0) while the record exists, and
+# prints nothing when the flag is absent, the record is gone, or no node is
+# recorded in time. The launch exports the printed id as NODETERM_NODE_ID, with
+# NODETERM_AGENT_ID set to the harness, so the worker's nodeterm hooks report
+# as its own view's node; it waits because open runs only after the launch is
+# sent. A worker without a printed id, and every other launch, unsets both, so
+# no worker reports as the supervisor's node it would otherwise inherit.
+#
 # close reads canvas_node= from the task record and asks the shim, in a
 # detached background process, to close exactly that node, because the desktop
 # app asks the user to confirm and teardown must not wait on that dialog.
@@ -160,7 +173,7 @@ TITLE_MAX=60
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 
 usage() {
-  echo "usage: fm-nodeterm-canvas.sh open <task> | sync | card <task> <column> | close <task> | view <tmux-socket> <window-target> <viewer-session> | check-group <label>" >&2
+  echo "usage: fm-nodeterm-canvas.sh open <task> | sync | card <task> <column> | node-id <task> [<wait-seconds>] | close <task> | view <tmux-socket> <window-target> <viewer-session> | check-group <label>" >&2
   exit 2
 }
 
@@ -624,6 +637,25 @@ cmd_card() {
   return 0
 }
 
+cmd_node_id() {
+  local task=$1 wait=${2:-0} meta node polls=0
+  valid_task "$task" || usage
+  case "$wait" in ''|*[!0-9]*) usage ;; esac
+  canvas_enabled || return 0
+  meta="$STATE/$task.meta"
+  while [ -f "$meta" ]; do
+    node=$(meta_value "$meta" canvas_node)
+    if [ -n "$node" ] && valid_node_id "$node"; then
+      printf '%s\n' "$node"
+      return 0
+    fi
+    [ "$polls" -lt "$((wait * 5))" ] || return 0
+    sleep 0.2
+    polls=$((polls + 1))
+  done
+  return 0
+}
+
 cmd_close() {
   local task=$1 meta node label
   valid_task "$task" || usage
@@ -684,6 +716,7 @@ case "$verb" in
   open) [ "$#" -eq 1 ] || usage; cmd_open "$1" ;;
   sync) [ "$#" -eq 0 ] || usage; cmd_sync ;;
   card) [ "$#" -eq 2 ] || usage; cmd_card "$1" "$2" ;;
+  node-id) [ "$#" -eq 1 ] || [ "$#" -eq 2 ] || usage; cmd_node_id "$@" ;;
   close) [ "$#" -eq 1 ] || usage; cmd_close "$1" ;;
   view) [ "$#" -eq 3 ] || usage; cmd_view "$1" "$2" "$3" ;;
   check-group)

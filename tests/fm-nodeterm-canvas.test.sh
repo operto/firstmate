@@ -389,6 +389,42 @@ test_card_moves_only_the_recorded_node_and_notes_a_missing_column() {
   pass "card: moves only the task's recorded node, notes a column the board lacks, never moves to Done"
 }
 
+# run_staged_launch: run the launch command this case's spawn staged, from a
+# shell that carries the supervisor's own nodeterm identity the way a pane of a
+# tmux server started inside nodeterm does, with a stand-in claude that records
+# the identity it was started with. Prints that record.
+run_staged_launch() {
+  local launch dir agentbin
+  launch=$(ls -d /tmp/fm-"$TASK"+*/launch.*.sh 2>/dev/null | head -n 1)
+  [ -n "$launch" ] || fail "the spawn staged no launch file"
+  dir=$(dirname "$HOME_DIR")
+  agentbin="$dir/agentbin"
+  mkdir -p "$agentbin"
+  cat > "$agentbin/claude" <<'SH'
+#!/bin/sh
+printf 'node=%s agent=%s\n' "${NODETERM_NODE_ID-unset}" "${NODETERM_AGENT_ID-unset}" > "$FM_TEST_AGENT_ENV"
+SH
+  chmod +x "$agentbin/claude"
+  env FM_TEST_AGENT_ENV="$dir/agent-env" NODETERM_NODE_ID=term-supervisor NODETERM_AGENT_ID=claude \
+    PATH="$agentbin:$PATH" sh -c '. "$1"' _ "$launch" >/dev/null 2>&1 || true
+  rm -rf "$(dirname "$launch")"
+  cat "$dir/agent-env" 2>/dev/null || true
+}
+
+test_worker_never_inherits_the_supervisor_node_id() {
+  local out
+  make_case inherit-off off
+  make_spawnable
+  out=$(spawn_task) || fail "spawn failed with the setting off: $out"
+  assert_equals "node=unset agent=unset" "$(run_staged_launch)" "worker identity with the setting off"
+
+  make_case inherit-on on
+  make_spawnable
+  out=$(spawn_task) || fail "spawn failed with the setting on: $out"
+  assert_equals "node=term-stub-1 agent=claude" "$(run_staged_launch)" "worker identity with the setting on"
+  pass "worker launch: never inherits the supervisor's node id, and reports as its own view's node when one is recorded"
+}
+
 test_unreachable_shim_leaves_the_spawn_unchanged() {
   local out
   make_case down on
@@ -681,6 +717,7 @@ fm_test_run \
   test_sync_retitles_on_a_state_change \
   test_open_skips_a_missing_assign_silently \
   test_card_moves_only_the_recorded_node_and_notes_a_missing_column \
+  test_worker_never_inherits_the_supervisor_node_id \
   test_unreachable_shim_leaves_the_spawn_unchanged \
   test_timed_out_open_names_its_request_id \
   test_missing_shim_is_a_noop \
