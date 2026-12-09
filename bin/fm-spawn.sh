@@ -954,9 +954,6 @@ fi
 if ! KEEP_AI_TRAILERS=$(fm_config_source_present "$CONFIG/keep-ai-trailers"); then
   exit 1
 fi
-if ! CLAUDE_STATUSLINE_OFF=$(fm_config_source_present "$CONFIG/claude-statusline-off"); then
-  exit 1
-fi
 # Set by the forge agreement below for a forge=external ship.
 EXTERNAL_REVIEW=0
 EXTERNAL_BACKUP_REMOTE=
@@ -2973,8 +2970,8 @@ launch_template() {
   # file also carries feedbackDrafts and attribution so those session keys
   # stay in force.
   # Both forms also carry the model/folder/branch/cost statusLine that
-  # claude_statusline_member builds, unless config/claude-statusline-off is
-  # present; it applies only to the launched worker session.
+  # claude_statusline_member builds; it applies only to the launched worker
+  # session.
   # __CLAUDEPERMFLAG__ is the permission flag config/claude-permission-mode
   # selects (header above): --dangerously-skip-permissions by default, or
   # --permission-mode auto when configured.
@@ -4025,14 +4022,13 @@ json_escape() {
 }
 
 # claude_statusline_member prints the `"statusLine":{...}` settings member that
-# shows model, folder, branch, and cost through bin/fm-claude-statusline.sh, or
-# nothing when config/claude-statusline-off is present. As a per-launch
-# --settings member it applies only to the launched worker session. The command
+# shows model, folder, branch, and cost through bin/fm-claude-statusline.sh. As
+# a per-launch --settings member it applies only to the launched worker
+# session. The command
 # double-quotes the script path for the shell Claude Code runs it in.
 # docs/configuration.md "Claude worker status line" owns the contract.
 claude_statusline_member() {
   local cmd
-  [ "$CLAUDE_STATUSLINE_OFF" != 1 ] || return 0
   cmd=$(printf '%s' "$FM_ROOT/bin/fm-claude-statusline.sh" | sed 's/[\\"$`]/\\&/g')
   printf '"statusLine":{"type":"command","command":"%s"}' "$(json_escape "\"$cmd\"")"
 }

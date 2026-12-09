@@ -2401,20 +2401,13 @@ test_claude_secondmate_launch_carries_the_attribution_policy() {
 }
 
 # Every Claude launch carries the model/folder/branch/cost status line in its
-# own --settings, unless the home opts out (config/claude-statusline-off).
+# own --settings.
 assert_worker_statusline() {  # <launch-command> <what>
   local launch=$1 what=$2 settings
   settings=$(claude_settings_json_arg "$launch")
   printf '%s' "$settings" | jq -e --arg cmd "\"$ROOT/bin/fm-claude-statusline.sh\"" \
     '.statusLine == {"type":"command","command":$cmd}' >/dev/null \
     || fail "$what launch settings JSON does not carry the worker status line: $settings"
-}
-
-assert_no_worker_statusline() {  # <launch-command> <what>
-  local launch=$1 what=$2 settings
-  settings=$(claude_settings_json_arg "$launch")
-  printf '%s' "$settings" | jq -e '.feedbackDrafts == "off" and (has("statusLine") | not)' >/dev/null \
-    || fail "$what launch settings JSON still carries a worker status line: $settings"
 }
 
 test_claude_ship_scout_and_secondmate_launches_carry_the_worker_statusline() {
@@ -2447,22 +2440,6 @@ test_claude_ship_scout_and_secondmate_launches_carry_the_worker_statusline() {
   assert_worker_statusline "$launch" "claude secondmate"
   assert_attribution_policy "$launch" "claude secondmate with status line"
   pass "claude ship, scout, and secondmate launches carry the worker status line"
-}
-
-test_claude_statusline_off_flag_omits_the_worker_statusline() {
-  local rec id out status launch
-  id=profile-claude-statusline-off-z31
-  rec=$(make_spawn_case profile-claude-statusline-off claude "$id")
-  read_case_record "$rec"
-  : > "$HOME_DIR/config/claude-statusline-off"
-
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
-  status=$?
-  expect_code 0 "$status" "claude spawn with claude-statusline-off should succeed"$'\n'"$out"
-  launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
-  assert_no_worker_statusline "$launch" "opted-out claude"
-  assert_attribution_policy "$launch" "opted-out claude"
-  pass "config/claude-statusline-off omits the worker status line and keeps the other settings"
 }
 
 test_non_claude_launch_has_no_worker_statusline() {
@@ -3210,7 +3187,6 @@ test_keep_ai_trailers_omits_attribution_settings_and_strip_hooks
 test_keep_ai_trailers_reaches_secondmate_crew_launches
 test_claude_secondmate_launch_carries_the_attribution_policy
 test_claude_ship_scout_and_secondmate_launches_carry_the_worker_statusline
-test_claude_statusline_off_flag_omits_the_worker_statusline
 test_non_claude_launch_has_no_worker_statusline
 test_active_dispatch_profile_does_not_block_secondmate_launch
 

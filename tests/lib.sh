@@ -173,8 +173,7 @@ fm_test_launch_git_prefix() {  # <launch>
 }
 
 # The statusLine member bin/fm-spawn.sh adds to a Claude launch's --settings
-# JSON while config/claude-statusline-off is absent (docs/configuration.md
-# "Claude worker status line").
+# JSON (docs/configuration.md "Claude worker status line").
 fm_test_claude_statusline_member() {
   printf '"statusLine":{"type":"command","command":"\\"%s/bin/fm-claude-statusline.sh\\""}' "$ROOT"
 }
