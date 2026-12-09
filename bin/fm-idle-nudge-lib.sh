@@ -20,7 +20,9 @@
 #     no decision the worker opened that is still open, and its newest event is
 #     none, working:, note:, resolved, or a done: that names no https:// URL.
 #     needs-decision:, blocked:, paused:, failed:, and a done: carrying a PR URL
-#     never qualify.
+#     never qualify. The log past the caller's surfaced offset (the whole log
+#     by default) also holds no needs-decision:, blocked:, or failed: line, so
+#     a routine line appended after one cannot hide it.
 #   - The worktree is on the recorded branch, and that branch has at least one
 #     commit not on its base: origin/<base_branch> when the task records one,
 #     else the worktree's origin/HEAD, else origin/main or origin/master.
@@ -99,9 +101,9 @@ _fm_idle_nudge_no_pr() {  # <worktree> <branch>
 # 0 when <task> passes every eligibility check in the header; sets
 # FM_IDLE_NUDGE_HEAD, FM_IDLE_NUDGE_MODE, and FM_IDLE_NUDGE_BRANCH for
 # fm_idle_nudge_send. Reads only; the crew-state and forge reads are bounded.
-fm_idle_nudge_eligible() {  # <state> <task>
-  local state=$1 task=$2 meta status line kind='' mode='' branch='' wt='' base='' pr='' remote=''
-  local last verb head current base_ref ahead crew src rc
+fm_idle_nudge_eligible() {  # <state> <task> [surfaced-offset]
+  local state=$1 task=$2 start=${3:-0} meta status line kind='' mode='' branch='' wt='' base='' pr='' remote=''
+  local last verb head current base_ref ahead crew src rc size span
   FM_IDLE_NUDGE_HEAD=
   FM_IDLE_NUDGE_MODE=
   FM_IDLE_NUDGE_BRANCH=
@@ -135,6 +137,19 @@ fm_idle_nudge_eligible() {  # <state> <task>
       done) case "$last" in *https://*) return 1 ;; esac ;;
       *) return 1 ;;
     esac
+    size=$(_fm_status_file_size "$status") || return 1
+    size=${size//[[:space:]]/}
+    case "$size" in ''|*[!0-9]*) return 1 ;; esac
+    case "$start" in ''|*[!0-9]*) start=0 ;; esac
+    [ "$start" -le "$size" ] || start=0
+    span=$(_fm_status_read_span "$status" "$start" "$((size - start))" 2>/dev/null) || return 1
+    while IFS= read -r line || [ -n "$line" ]; do
+      verb=
+      status_line_verb "$line" verb
+      case "$verb" in needs-decision|blocked|failed) return 1 ;; esac
+    done <<EOF
+$span
+EOF
   fi
   head=$(git -C "$wt" rev-parse --verify --quiet 'HEAD^{commit}' 2>/dev/null) || return 1
   [ -n "$head" ] || return 1
@@ -147,7 +162,7 @@ fm_idle_nudge_eligible() {  # <state> <task>
   rc=0
   FM_HOME="${FM_HOME:-}" "$_FM_IDLE_NUDGE_LIB_DIR/fm-captain-hold.sh" open "$task" >/dev/null 2>&1 || rc=$?
   case "$rc" in 0|2) return 1 ;; esac
-  crew=$("${FM_CREW_STATE_BIN:-$_FM_IDLE_NUDGE_LIB_DIR/fm-crew-state.sh}" "$task" 2>/dev/null) || crew=
+  crew=$("${FM_CREW_STATE_BIN:-$_FM_IDLE_NUDGE_LIB_DIR/fm-crew-state.sh}" "$task" 2>/dev/null) || return 1
   case "$crew" in
     'state: working'*|'state: parked'*|'state: paused'*) return 1 ;;
   esac

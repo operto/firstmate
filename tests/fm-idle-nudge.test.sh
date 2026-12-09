@@ -70,7 +70,7 @@ nudge_lib() {  # <dir> <eligible|send|both> <task> [VAR=value...]
       FM_IDLE_NUDGE_SEND_BIN="$dir/fakebin/send" FM_TEST_SENT_LOG="$dir/sent.log"
     while [ "$#" -gt 0 ]; do export "${1?}"; shift; done
     case "$what" in
-      eligible) fm_idle_nudge_eligible "$dir/state" "$task" ;;
+      eligible) fm_idle_nudge_eligible "$dir/state" "$task" "${FM_TEST_NUDGE_OFFSET:-}" ;;
       both) fm_idle_nudge_eligible "$dir/state" "$task" && fm_idle_nudge_send "$dir/state" "$task" ;;
     esac
   )
@@ -140,7 +140,15 @@ test_not_nudged_when_blocked_or_paused() {
   done
   printf 'needs-decision [key=k1]: pick A or B\nworking: still implementing meanwhile\n' > "$dir/state/waits.status"
   nudge_lib "$dir" eligible waits && fail "a worker with a still-open decision was nudged"
+  for line in 'blocked: need the staging credential' 'failed: tests cannot run here'; do
+    printf 'working: implementing\n%s\nnote: committed the fix\n' "$line" > "$dir/state/waits.status"
+    nudge_lib "$dir" eligible waits && fail "a routine line after '$line' hid it from eligibility"
+  done
+  nudge_lib "$dir" eligible waits FM_TEST_NUDGE_OFFSET="$(( $(wc -c < "$dir/state/waits.status") - 24 ))" \
+    || fail "a failed: line before the surfaced offset still blocked eligibility"
   printf 'working: implementing\n' > "$dir/state/waits.status"
+  nudge_lib "$dir" eligible waits FM_CREW_STATE_BIN=false \
+    && fail "a failed current-state read was treated as not working"
   nudge_lib "$dir" eligible waits FM_FAKE_CREW_STATE='state: working · source: run-step · running · run: R' \
     && fail "a worker with an executing no-mistakes run was nudged"
   nudge_lib "$dir" eligible waits FM_FAKE_CREW_STATE='state: failed · source: run-step · failed · run: R' \
