@@ -1,0 +1,73 @@
+== lab home: (temp)
+
+== S1 open (fresh spawn): shim calls
+open-terminal --cwd {run-worktree} --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '/private/tmp/fml.SV5WmL/tmux-501/fm-lab' 'fm-lab-fleet:fm-demo-task' 'fm-canvas-demo-task-1' 
+rename --node term-lab-1 --title Add retry backoff to the payment webhook handler so… (Codex) — 🔨 working
+assign --node term-lab-1 --column In Progress
+list
+-- meta
+kind=ship
+backend=tmux
+harness=codex
+window=fm-lab-fleet:fm-demo-task
+worktree={run-worktree}
+canvas_node=term-lab-1
+canvas_label=Add retry backoff to the payment webhook handler so… (Codex)
+canvas_title=Add retry backoff to the payment webhook handler so… (Codex) — 🔨 working
+
+== S2 sync with no state change: shim calls (expect none)
+(end)
+
+== S3 status appended: 'needs-decision [at=1]: which retry cap?' -> shim calls:
+rename --node term-lab-1 --title Add retry backoff to the payment webhook handler so… (Codex) — ⏸ waiting on your call
+
+== S3 status appended: 'working [at=2]: resumed' -> shim calls:
+
+== S3 status appended: 'blocked [at=3]: CI runner down' -> shim calls:
+rename --node term-lab-1 --title Add retry backoff to the payment webhook handler so… (Codex) — 🔴 blocked
+
+== S3 status appended: 'done [at=4]: PR https://github.com/acme/pay/pull/5 checks green' -> shim calls:
+rename --node term-lab-1 --title Add retry backoff to the payment webhook handler so… (Codex) — 🟡 PR #5 ready for review
+
+== S4 worker card moves
+rc=0
+rc=0
+fm-nodeterm-canvas.sh: refusing to move a card to Done: done stays human
+rc=2 (Done refused)
+fm-nodeterm-canvas.sh: refusing to move a card to  done : done stays human
+rc=2 (padded done refused)
+-- shim calls:
+assign --node term-lab-1 --column In Progress
+assign --node term-lab-1 --column In Review
+
+== S5 board without In Review
+note: nodeterm canvas: the board has no "In Review" column; card for demo-task-1 left where it is
+rc=0
+assign --node term-lab-1 --column In Review
+
+== S6 node-id inside the worker tmux window, which inherits supervisor NODETERM_NODE_ID
+before=supervisor-node
+after=term-lab-1
+-- flag off: node-id prints nothing, card is a no-op
+node-id=''
+rc=0 calls=       0
+
+== S7 brief scaffold with and without flag
+off: canvas section present? 0
+on (ship):
+# Canvas kanban card
+This home shows your work as a node on the nodeterm canvas; keep its kanban card current, and move only your own card.
+When you start work, run `FM_HOME='$LAB' FM_STATE_OVERRIDE='$LAB/state' FM_CONFIG_OVERRIDE='$LAB/config' '{run-worktree}/bin/fm-nodeterm-canvas.sh' card 'nb-on' 'In Progress'`.
+When your PR or ready branch is ready for review, just before you append that `done`, run `FM_HOME='$LAB' FM_STATE_OVERRIDE='$LAB/state' FM_CONFIG_OVERRIDE='$LAB/config' '{run-worktree}/bin/fm-nodeterm-canvas.sh' card 'nb-on' 'In Review'`; on a board with no In Review column it leaves the card in In Progress.
+Never move your card to Done: done stays human.
+The command finds your node from this task's own record; never pass `$NODETERM_NODE_ID` or another node id, because in your window that variable can name firstmate's own node rather than yours.
+Both moves are best-effort: if the command prints a note, carry on with the task.
+
+# Project memory
+on (scout) ready line:
+When your report is complete, just before you append `done`, run `FM_HOME='$LAB' FM_STATE_
+
+== S7b run the brief's own card command verbatim
+rc=0
+assign --node term-lab-9 --column In Progress
+== lab removed: yes
