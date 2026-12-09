@@ -1,0 +1,9 @@
+=== open-pr-BASE-0899914d: pr=https://github.com/cli/cli/pull/15302 args:  ===
+$ gh pr view (real forge): OPEN
+$ bin/fm-teardown.sh task-x1 
+  | fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.OmXq61
+  | /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.UirFy9/open-pr-BASE-0899914d/project: already current
+  | teardown task-x1 complete (window firstmate:fm-task-x1, worktree /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.UirFy9/open-pr-BASE-0899914d/wt)
+  | Backlog: task-x1 just finished (this home keeps no markdown backlog at /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.OmXq61/data/backlog.md). Update /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.OmXq61/data/backlog.md - move task-x1 to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+exit=0  task meta: removed  worktree: present
+

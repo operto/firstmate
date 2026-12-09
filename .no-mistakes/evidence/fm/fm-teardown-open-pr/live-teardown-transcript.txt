@@ -1,0 +1,55 @@
+=== open-pr: pr=https://github.com/cli/cli/pull/15302 args:  ===
+$ gh pr view (real forge): OPEN
+$ bin/fm-teardown.sh task-x1 
+  | fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.6x1Nw8
+  | REFUSED: ship task task-x1's PR https://github.com/cli/cli/pull/15302 is still open.
+  | Merge it (bin/fm-pr-merge.sh) or close it first, or get the captain's explicit OK to discard, then --force.
+exit=1  task meta: RETAINED  worktree: present
+
+=== open-pr-force: pr=https://github.com/cli/cli/pull/15302 args: --force ===
+$ gh pr view (real forge): OPEN
+$ bin/fm-teardown.sh task-x1 --force
+  | fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.xC2JSl
+  | /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.9x1hZn/open-pr-force/project: already current
+  | teardown task-x1 complete (window firstmate:fm-task-x1, worktree /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.9x1hZn/open-pr-force/wt)
+  | Backlog: task-x1 just finished (this home keeps no markdown backlog at /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.xC2JSl/data/backlog.md). Update /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.xC2JSl/data/backlog.md - move task-x1 to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+exit=0  task meta: removed  worktree: present
+
+=== merged-pr: pr=https://github.com/cli/cli/pull/15296 args:  ===
+$ gh pr view (real forge): MERGED
+$ bin/fm-teardown.sh task-x1 
+  | fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.kuPJVM
+  | /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.9x1hZn/merged-pr/project: already current
+  | teardown task-x1 complete (window firstmate:fm-task-x1, worktree /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.9x1hZn/merged-pr/wt)
+  | Backlog: task-x1 just finished (this home keeps no markdown backlog at /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.kuPJVM/data/backlog.md). Update /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.kuPJVM/data/backlog.md - move task-x1 to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+exit=0  task meta: removed  worktree: present
+
+=== closed-pr: pr=https://github.com/cli/cli/pull/15297 args:  ===
+$ gh pr view (real forge): CLOSED
+$ bin/fm-teardown.sh task-x1 
+  | fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.1CJUyf
+  | /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.9x1hZn/closed-pr/project: already current
+  | teardown task-x1 complete (window firstmate:fm-task-x1, worktree /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.9x1hZn/closed-pr/wt)
+  | Backlog: task-x1 just finished (this home keeps no markdown backlog at /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.1CJUyf/data/backlog.md). Update /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.1CJUyf/data/backlog.md - move task-x1 to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+exit=0  task meta: removed  worktree: present
+
+=== no-pr: pr=<none> args:  ===
+$ gh pr view (real forge): n/a
+$ bin/fm-teardown.sh task-x1 
+  | fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.z6FnuC
+  | /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.9x1hZn/no-pr/project: already current
+  | teardown task-x1 complete (window firstmate:fm-task-x1, worktree /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.9x1hZn/no-pr/wt)
+  | Backlog: task-x1 just finished (this home keeps no markdown backlog at /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.z6FnuC/data/backlog.md). Update /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.z6FnuC/data/backlog.md - move task-x1 to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+exit=0  task meta: removed  worktree: present
+
+=== unreadable-pr: pr=https://github.com/cli/cli/pull/999999999 args:  ===
+$ gh pr view (real forge): GraphQL: Could not resolve to a PullRequest with the number of 999999999. (repository.pullRequest)
+n/a
+$ bin/fm-teardown.sh task-x1 
+  | fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.k2zKxD
+  | warning: could not read the state of task-x1's recorded PR https://github.com/cli/cli/pull/999999999; the landed-work checks alone decide this cleanup.
+  | /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.9x1hZn/unreadable-pr/project: already current
+  | teardown task-x1 complete (window firstmate:fm-task-x1, worktree /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-tdlive.9x1hZn/unreadable-pr/wt)
+  | Backlog: task-x1 just finished (this home keeps no markdown backlog at /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.k2zKxD/data/backlog.md). Update /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.k2zKxD/data/backlog.md - move task-x1 to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+exit=0  task meta: removed  worktree: present
+
