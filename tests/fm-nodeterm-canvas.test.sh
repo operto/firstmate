@@ -394,8 +394,10 @@ test_card_moves_only_the_recorded_node_and_notes_a_missing_column() {
 # tmux server started inside nodeterm does, with a stand-in claude that records
 # the identity it was started with. Prints that record.
 run_staged_launch() {
-  local launch dir agentbin
-  launch=$(ls -d /tmp/fm-"$TASK"+*/launch.*.sh 2>/dev/null | head -n 1)
+  local launch="" dir agentbin f
+  for f in /tmp/fm-"$TASK"+*/launch.*.sh; do
+    if [ -e "$f" ]; then launch=$f; break; fi
+  done
   [ -n "$launch" ] || fail "the spawn staged no launch file"
   dir=$(dirname "$HOME_DIR")
   agentbin="$dir/agentbin"
@@ -405,6 +407,7 @@ run_staged_launch() {
 printf 'node=%s agent=%s\n' "${NODETERM_NODE_ID-unset}" "${NODETERM_AGENT_ID-unset}" > "$FM_TEST_AGENT_ENV"
 SH
   chmod +x "$agentbin/claude"
+  # shellcheck disable=SC2016 # $1 expands in the inner sh, not here
   env FM_TEST_AGENT_ENV="$dir/agent-env" NODETERM_NODE_ID=term-supervisor NODETERM_AGENT_ID=claude \
     PATH="$agentbin:$PATH" sh -c '. "$1"' _ "$launch" >/dev/null 2>&1 || true
   rm -rf "$(dirname "$launch")"
