@@ -1,0 +1,5 @@
+lab: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fmlab.ima5mI (tear down with: bin/fm-live-lab.sh down /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fmlab.ima5mI)
+tree: 73c853707ee0fb6077d2f9d90043ab950c5cb178 from {run-worktree}
+spawned lab16ea3b63704a-worker harness=claude kind=ship mode=local-only yolo=on window=firstmate:fm-lab16ea3b63704a-worker worktree=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fmlab.ima5mI/treehouse/.treehouse/notes-c3f79f/1/notes
+gate: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fmlab.ima5mI/home/data/lab16ea3b63704a-worker/gate (touch, then message the worker to resume)
+primary: claude --setting-sources project,local --model sonnet --effort medium --permission-mode auto

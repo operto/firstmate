@@ -1,0 +1,1 @@
+--settings '{"feedbackDrafts":"off","attribution":{"commit":"","pr":"","sessionUrl":false},"statusLine":{"type":"command","command":"\"/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fmlab.ima5mI/home/bin/fm-claude-statusline.sh\""}}'
