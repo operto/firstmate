@@ -172,6 +172,12 @@ fm_test_launch_git_prefix() {  # <launch>
   printf '%s env-file %s%s' "$helper" "$tail" "$end"
 }
 
+# The statusLine member bin/fm-spawn.sh adds to a Claude launch's --settings
+# JSON (docs/configuration.md "Claude worker status line").
+fm_test_claude_statusline_member() {
+  printf '"statusLine":{"type":"command","command":"\\"%s/bin/fm-claude-statusline.sh\\""}' "$ROOT"
+}
+
 # The launch with its OSC 7501 reporter frame removed: the arm statement ending
 # the first line and the disarm line after the agent command. Suites asserting
 # the exact launch compare the rest in its one-line shape; an empty launch

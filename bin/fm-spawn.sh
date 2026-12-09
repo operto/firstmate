@@ -2969,6 +2969,9 @@ launch_template() {
   # busy hooks share that value, in state/<id>.claude-settings.json, and the
   # file also carries feedbackDrafts and attribution so those session keys
   # stay in force.
+  # Both forms also carry the model/folder/branch/cost statusLine that
+  # claude_statusline_member builds; it applies only to the launched worker
+  # session.
   # __CLAUDEPERMFLAG__ is the permission flag config/claude-permission-mode
   # selects (header above): --dangerously-skip-permissions by default, or
   # --permission-mode auto when configured.
@@ -4016,6 +4019,18 @@ esac
 
 json_escape() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+# claude_statusline_member prints the `"statusLine":{...}` settings member that
+# shows model, folder, branch, and cost through bin/fm-claude-statusline.sh. As
+# a per-launch --settings member it applies only to the launched worker
+# session. The command
+# double-quotes the script path for the shell Claude Code runs it in.
+# docs/configuration.md "Claude worker status line" owns the contract.
+claude_statusline_member() {
+  local cmd
+  cmd=$(printf '%s' "$FM_ROOT/bin/fm-claude-statusline.sh" | sed 's/[\\"$`]/\\&/g')
+  printf '"statusLine":{"type":"command","command":"%s"}' "$(json_escape "\"$cmd\"")"
 }
 
 # rovo confines every file-tool operation (open_files, create_file, grep, ...)
@@ -6666,6 +6681,8 @@ BUSY_GEN=
       if [ "$KEEP_AI_TRAILERS" != 1 ]; then
         session_keys='"feedbackDrafts":"off","attribution":{"commit":"","pr":"","sessionUrl":false},'
       fi
+      statusline_member=$(claude_statusline_member)
+      [ -z "$statusline_member" ] || session_keys="$session_keys$statusline_member,"
       printf '{%s%s}\n' "$session_keys" "$hooks_json" >"$STATE_REAL/$ID.claude-settings.json"
     else
       mkdir -p "$WT/.claude"
@@ -7649,17 +7666,15 @@ case "$LAUNCH" in
   if [ "$KIND" = secondmate ]; then
     LAUNCH=${LAUNCH//__CLAUDESETTINGS__/$(shell_quote "$STATE_REAL/$ID.claude-settings.json")}
   else
-    claude_settings="'{\"feedbackDrafts\":\"off\"__CLAUDEATTRIBUTION__}'"
-    LAUNCH=${LAUNCH//__CLAUDESETTINGS__/$claude_settings}
+    claude_settings='{"feedbackDrafts":"off"'
+    [ "$KEEP_AI_TRAILERS" = 1 ] || claude_settings="$claude_settings"',"attribution":{"commit":"","pr":"","sessionUrl":false}'
+    statusline_member=$(claude_statusline_member)
+    [ -z "$statusline_member" ] || claude_settings="$claude_settings,$statusline_member"
+    LAUNCH=${LAUNCH//__CLAUDESETTINGS__/$(shell_quote "$claude_settings}")}
   fi
   ;;
 esac
 LAUNCH=${LAUNCH//__CODEXAPPROVALFLAG__/$CODEX_APPROVAL_FLAG}
-if [ "$KEEP_AI_TRAILERS" = 1 ]; then
-  LAUNCH=${LAUNCH//__CLAUDEATTRIBUTION__/}
-else
-  LAUNCH=${LAUNCH//__CLAUDEATTRIBUTION__/,'"attribution":{"commit":"","pr":"","sessionUrl":false}'}
-fi
 if [ "$HARNESS" = rovo ]; then
   ROVOCONFIGOVERRIDE=$(rovo_config_override_flag "$EFFORT" "$DATA" "$STATE" "$ID") || {
     echo "error: could not resolve this task's home paths for rovo's allowedExternalPaths grant" >&2
