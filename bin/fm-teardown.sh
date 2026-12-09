@@ -72,6 +72,12 @@
 # by itself causes a false refusal of landed work.
 # A gh lookup error falls back to the content check; if that is also inconclusive,
 # teardown refuses rather than risk discarding unlanded work.
+# Landed commits are not enough for a ship whose recorded pr= the forge still
+# reports open: cleanup removes the task record bin/fm-pr-merge.sh needs to merge
+# that PR, so teardown refuses until the PR is merged or closed (or --force).
+# A merged or closed PR, or no recorded pr=, changes nothing; a PR state that
+# cannot be read warns and, like a failed merged-PR lookup, leaves the checks
+# above in charge (recorded_pr_is_open).
 # A merge-tree option or execution error reports the content-landed proof as
 # unavailable. The merge-tree --write-tree proof requires Git 2.38 or newer.
 # Uncommitted changes are never landed. Before return, the dirty check explicitly
@@ -210,7 +216,7 @@
 # never left leased forever. If the treehouse return fails, teardown leaves the
 # leased home and state in place instead of hiding a still-held lease.
 # Usage: fm-teardown.sh <task-id> [--force] [--legacy-record]
-#   --force skips ordinary-task dirty and landed-work checks, skips scout report
+#   --force skips ordinary-task dirty, landed-work, and open-PR checks, skips scout report
 #   checks and closes the scout as discarded with no report recorded, and
 #   discards secondmate child work for kind=secondmate. Only use it when the
 #   captain has explicitly said to discard the work.
@@ -1830,6 +1836,34 @@ content_in_default() {
   }
   merged_tree=$(printf '%s\n' "$merged_tree" | head -1)
   [ "$merged_tree" = "$default_tree" ]
+}
+
+# Does the forge still report the task's recorded pr= open? Reads it through
+# bin/fm-pr-lib.sh's provider record readers; a GitLab merge request is read
+# only under the same opt-in as pr_is_merged (gitlab_mr_landing_opted_in).
+# Returns 0 when open, 1 when it is merged or closed or no pr= is recorded, and 2
+# when the URL does not parse, the forge cannot be read, or the read is not
+# opted in.
+recorded_pr_is_open() {
+  local state
+  [ -n "$PR_URL" ] || return 1
+  fm_pr_url_parse "$PR_URL" || return 2
+  case "$FM_PR_PROVIDER" in
+    github) fm_pr_github_read_record "$FM_PR_HOST" "$FM_PR_OWNER" "$FM_PR_REPO" "$FM_PR_NUMBER" || return 2 ;;
+    gitlab)
+      gitlab_mr_landing_opted_in || return 2
+      fm_pr_gitlab_read_record "$FM_PR_HOST" "$FM_PR_PATH" "$FM_PR_NUMBER" || return 2
+      ;;
+    forgejo) fm_pr_forgejo_read_record "$FM_PR_HOST" "$FM_PR_PATH" "$FM_PR_NUMBER" || return 2 ;;
+    gerrit) fm_pr_gerrit_read_record "$FM_PR_HOST" "$FM_PR_NUMBER" || return 2 ;;
+    *) return 2 ;;
+  esac
+  [ "$FM_PR_RECORD_MERGED" != true ] || return 1
+  state=$(printf '%s' "$FM_PR_RECORD_STATE" | tr '[:upper:]' '[:lower:]')
+  case "$state" in
+    open|opened|new) return 0 ;;
+  esac
+  return 1
 }
 
 # Has the worktree's committed work actually LANDED, though its commits are not
@@ -3808,6 +3842,21 @@ if [ "$KIND" = scout ] && [ "$FORCE" != "--force" ]; then
     echo "Inventory its report and any visual review through bin/fm-captain-hold.sh before teardown." >&2
     exit 1
   fi
+fi
+
+# The header's open-PR rule: cleanup would remove the record the merge needs.
+if [ "$KIND" = ship ] && [ "$FORCE" != "--force" ] && [ -n "$PR_URL" ]; then
+  if recorded_pr_is_open; then pr_open_rc=0; else pr_open_rc=$?; fi
+  case "$pr_open_rc" in
+    0)
+      echo "REFUSED: ship task $ID's PR $PR_URL is still open." >&2
+      echo "Merge it (bin/fm-pr-merge.sh) or close it first, or get the captain's explicit OK to discard, then --force." >&2
+      exit 1
+      ;;
+    2)
+      echo "warning: could not read the state of $ID's recorded PR $PR_URL; the landed-work checks alone decide this cleanup." >&2
+      ;;
+  esac
 fi
 
 # A public commitment is not kept until its final reply lands in the ORIGINAL
