@@ -1,0 +1,70 @@
+# lab=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p
+# spawned:
+window=firstmate:fm-labmate1
+endpoint_task_id=labmate1
+worktree=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/mate
+project=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/mate
+harness=codex
+approval_mode=bypass
+kind=secondmate
+mode=secondmate
+yolo=off
+tasktmp=/tmp/fm-labmate1
+model=default
+effort=default
+spawn_gen=s1796867539.94481.20385
+home=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/mate
+projects=
+# agent state before: alive  pane_pid=95640
+# fm-send rc=0
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  watcher supervision needs Stop-owned automatic recovery; inspect the hook registration and startup status before ending the turn.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ls: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/: No such file or directory
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 1: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 2: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 3: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 4: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 5: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 6: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 7: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 8: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 9: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 10: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 11: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 12: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 13: rc=0  stall=[] out=[]
+~/.no-mistakes/evidence/01M9ERMKZT97P5RMZWE8XPW0JR/stall-lab.sh: line 50: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/.stall-watch: No such file or directory
+poll 14: rc=0  stall=[] out=[]
+# pane_pid after: 95640 (before 95640)
+# ledger:
+# wake queue:
+# inbox after relaunch:
+ls: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/: No such file or directory
+post poll 1: out=[]
+post poll 2: out=[]
+post poll 3: out=[]
+# agent log (starts and typed lines):
+start pid=97449 1796867542
+# replacement pane:
+stand-in codex (stalled: reads steers, never acts)
+›
+# record still unhandled (owed to replacement):
+ls: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.hSbf3p/home/state/labmate1.inbox/: No such file or directory
