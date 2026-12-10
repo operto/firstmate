@@ -11,6 +11,11 @@
 # either a paused: external wait or a verified captain-held transfer, is the
 # separate idle absorb case and re-surfaces only on its long bounded cadence,
 # although its initial no-verb status signal still surfaces in normal mode.
+# A signal or stale wake about to surface for one no-mistakes or direct-PR ship
+# worker that stopped with commits beyond its base and no PR is instead answered
+# by one automatic steer to deliver, once per HEAD commit, and absorbed;
+# bin/fm-idle-nudge-lib.sh owns eligibility, and the same worker idle again at
+# that commit surfaces exactly as before.
 # That cadence is hours long and condition-aware: a paused: line naming
 # `until <UTC ISO 8601>` is rechecked when that time passes, but a declared time
 # beyond FM_PAUSE_RESURFACE_SECS cannot extend the ordinary recheck cadence, and
@@ -311,6 +316,10 @@ WATCH_HOME_EXISTED=0
 # and wake emission (secondmate_liveness_tick below).
 # shellcheck source=/dev/null # Analyzed separately as a canonical lint root.
 . "$SCRIPT_DIR/fm-secondmate-liveness-lib.sh"
+# The one automatic delivery nudge for a ship worker idle on committed work with
+# no PR; the library header owns eligibility (idle_ship_nudge below).
+# shellcheck source=/dev/null # Analyzed separately as a canonical lint root.
+. "$SCRIPT_DIR/fm-idle-nudge-lib.sh"
 
 WATCH_LOCK="$STATE/.watch.lock"
 WATCH_PATH="$SCRIPT_DIR/fm-watch.sh"
@@ -3178,6 +3187,60 @@ captain_call_stale_bound() {  # <window-key> <task>
   stale_wait_throttled "$key" "$STALE_WAIT_DECLARATION"
 }
 
+# 0 when <task> was just sent its one delivery nudge (bin/fm-idle-nudge-lib.sh
+# owns eligibility and the once-per-HEAD record), so the caller absorbs the wake
+# it was about to surface; 1 means surface exactly as before. Never under afk:
+# the away daemon owns every wake there.
+idle_ship_nudge() {  # <task>
+  local task=$1
+  [ -n "$task" ] && ! afk_present || return 1
+  fm_idle_nudge_eligible "$STATE" "$task" "$(hb_surfaced_offset "$task")" || return 1
+  if ! fm_idle_nudge_send "$STATE" "$task"; then
+    triage_log "idle ship nudge send failed, surfacing instead: $task"
+    return 1
+  fi
+  triage_log "idle ship nudged to deliver (head $FM_IDLE_NUDGE_HEAD, mode $FM_IDLE_NUDGE_MODE): $task"
+}
+
+# The signal-path form: a batch qualifies only when it names exactly one task.
+signal_idle_nudge() {  # <file> ...
+  local f base task='' t
+  for f in "$@"; do
+    base=${f##*/}
+    case "$base" in
+      *.status) t=${base%.status} ;;
+      *.turn-ended) t=${base%.turn-ended} ;;
+      *) return 1 ;;
+    esac
+    [ -z "$task" ] || [ "$task" = "$t" ] || return 1
+    task=$t
+  done
+  idle_ship_nudge "$task"
+}
+
+# The stale-path form: on a nudge, classify this hash as handled and start the
+# idle timer, so a pane that stays frozen on it still reaches the wedge ladder,
+# and mark the status log surfaced so the heartbeat backstop does not replay it.
+stale_idle_nudge() {  # <window> <task> <hash>
+  local win=$1 task=$2 h=$3 key status record rc end rest ident
+  idle_ship_nudge "$task" || return 1
+  key=$(window_key "$win")
+  printf '%s' "$h" > "$STATE/.stale-$key"
+  wedge_episode_end "$key" 0 1
+  clear_write_tracking "$key"
+  date +%s > "$STATE/.stale-since-$key"
+  status="$STATE/$task.status"
+  if [ -f "$status" ]; then
+    record=$(status_span_first_actionable_record "$status" 0)
+    rc=$?
+    if [ "$rc" -le 1 ] && [ -n "$record" ]; then
+      end=${record%%$'\t'*}; rest=${record#*$'\t'}; ident=${rest%%$'\t'*}
+      mark_surfaced "$status" "$end" "$ident"
+    fi
+  fi
+  return 0
+}
+
 # Surface a stale pane no classifier could resolve, so firstmate inspects it: it
 # may have finished through an interactive menu that wrote no status, be waiting on
 # a decision, or be wedged. pause_state_class deliberately answers `none` for a
@@ -4625,10 +4688,16 @@ EOF
     # fm-primary-pi-watch.ts), and the away daemon, whose handle_durable_wakes
     # passes it to handle_wake (see the comment above handle_wake in
     # bin/fm-supervise-daemon.sh).
+    # A batch about to surface for one ship worker idle on committed work with
+    # no PR is instead answered by its one delivery nudge (idle_ship_nudge):
+    # its markers advance exactly as if it had surfaced, but nothing is queued.
+    signal_nudged=1
     # shellcheck disable=SC2086  # same space-separated status-path list
     if afk_present || [ "$signal_actionable" -eq 0 ] \
       || { ! signal_crew_provably_working $files && ! signal_turnend_panes_churned $files; }; then
-      while IFS=$(printf '\t') read -r sf sig f; do
+      # shellcheck disable=SC2086  # same space-separated status-path list
+      ! signal_idle_nudge $files || signal_nudged=0
+      while [ "$signal_nudged" -ne 0 ] && IFS=$(printf '\t') read -r sf sig f; do
         [ -n "$sf" ] || continue
         file_reason="$reason"
         case " $FM_SIGNAL_NEEDS_DECISION_FILES " in *" $f "*) file_reason="needs-decision:$files" ;; esac
@@ -4660,7 +4729,11 @@ EOF
       done <<EOF
 $FM_SIGNAL_SURFACE_ENDPOINTS
 EOF
-      wake "$reason"
+      if [ "$signal_nudged" -eq 0 ]; then
+        triage_log "absorbed $reason (idle ship nudged to deliver)"
+      else
+        wake "$reason"
+      fi
     else
       while IFS=$(printf '\t') read -r sf sig f; do
         [ -n "$sf" ] || continue
@@ -4799,6 +4872,8 @@ EOF
               wedge_episode_end "$key" 0 1
               clear_write_tracking "$key"
               triage_log "absorbed stale (open captain call already surfaced for this status): $w"
+            elif stale_idle_nudge "$w" "$task" "$h"; then
+              triage_log "absorbed stale (idle ship nudged to deliver): $w"
             else
               stale_reason=$(stale_reason_naming_dialog "stale: $w" "$dialog")
               fm_wake_append stale "$w" "$stale_reason" || exit 1
@@ -4869,7 +4944,12 @@ EOF
                 handle_paused_stale "$w" "$task" "$h"
                 ;;
               *)
-                surface_nonterminal_stale "$w" "$h" "$dialog"
+                if stale_idle_nudge "$w" "$task" "$h"; then
+                  clear_pause_state "$key"
+                  triage_log "absorbed non-terminal stale (idle ship nudged to deliver): $w"
+                else
+                  surface_nonterminal_stale "$w" "$h" "$dialog"
+                fi
                 ;;
             esac
           else
