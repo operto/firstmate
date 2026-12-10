@@ -8,7 +8,6 @@ PR source: only PRs posted in Slack #pr-review-request (C0A020XNR1Q).
 - Poll GitHub only for those PRs.
   Do not scan the org or act on GitHub review requests that never appeared in the channel.
   Excluded repos: operto/nebula.
-- Run the channel reads and PR polls through this home's own scheduled check mechanism (a registered custom check or process-event watch), so polling runs without keeping the agent busy.
 - If Slack can't be read, report that blocker instead of falling back to org-wide polling.
 
 Reviewing:
