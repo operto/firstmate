@@ -428,6 +428,31 @@ test_worker_takes_its_own_node_id_only_with_canvas_views_on() {
   pass "worker launch: leaves the inherited identity alone with the setting off, and reports as its own view's node with it on"
 }
 
+test_env_file_exports_only_a_recorded_node() {
+  local out sh_bin got
+  make_case envfile on
+  out="$TMP_ROOT/envfile/node.sh"
+  write_task_meta "$TASK"
+  ! in_home "$ROOT/bin/fm-nodeterm-canvas.sh" env-file "$TASK" 0 codex "$out" 2>/dev/null \
+    || fail "env-file succeeded without a recorded node"
+  assert_absent "$out" "env-file wrote a file without a recorded node"
+  write_task_meta "$TASK" canvas_node=term-own-7
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" env-file "$TASK" 0 codex "$out" \
+    || fail "env-file failed with a recorded node"
+  for sh_bin in sh bash zsh; do
+    command -v "$sh_bin" >/dev/null 2>&1 || continue
+    # shellcheck disable=SC2016 # $1 expands in the inner shell, not here
+    got=$(env NODETERM_NODE_ID=term-supervisor NODETERM_AGENT_ID=claude "$sh_bin" -c \
+      '. "$1" && printf "node=%s agent=%s" "$NODETERM_NODE_ID" "$NODETERM_AGENT_ID"' _ "$out")
+    assert_equals "node=term-own-7 agent=codex" "$got" "identity sourced by $sh_bin"
+  done
+  rm -f "$HOME_DIR/config/nodeterm-canvas" "$out"
+  ! in_home "$ROOT/bin/fm-nodeterm-canvas.sh" env-file "$TASK" 0 codex "$out" 2>/dev/null \
+    || fail "env-file succeeded with the setting off"
+  assert_absent "$out" "env-file wrote a file with the setting off"
+  pass "env-file: writes one export of the recorded node and agent, and nothing without a node or with the setting off"
+}
+
 test_unreachable_shim_leaves_the_spawn_unchanged() {
   local out
   make_case down on
@@ -721,6 +746,7 @@ fm_test_run \
   test_open_skips_a_missing_assign_silently \
   test_card_moves_only_the_recorded_node_and_notes_a_missing_column \
   test_worker_takes_its_own_node_id_only_with_canvas_views_on \
+  test_env_file_exports_only_a_recorded_node \
   test_unreachable_shim_leaves_the_spawn_unchanged \
   test_timed_out_open_names_its_request_id \
   test_missing_shim_is_a_noop \

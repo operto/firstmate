@@ -18,9 +18,10 @@
 #   bin/fm-watch.sh     sync, once per poll cycle, guarded by the same test
 #   bin/fm-teardown.sh  close <task>, guarded by the task record carrying
 #                       canvas_node=
-#   the worker launch   node-id <task> [<wait-seconds>], through the launch
-#                       prefix bin/fm-spawn.sh writes for a claude or codex
-#                       ship or scout on tmux while the flag is present
+#   the worker launch   env-file <task> <wait-seconds> <agent> <out-file>,
+#                       through the launch prefix bin/fm-spawn.sh writes for
+#                       a claude or codex ship or scout on tmux while the
+#                       flag is present
 #   the worker itself   card <task> <column>, as its brief instructs
 #                       (bin/fm-brief.sh adds that section while the flag
 #                       is present)
@@ -29,7 +30,7 @@
 #   fm-nodeterm-canvas.sh open <task>
 #   fm-nodeterm-canvas.sh sync
 #   fm-nodeterm-canvas.sh card <task> <column>
-#   fm-nodeterm-canvas.sh node-id <task> [<wait-seconds>]
+#   fm-nodeterm-canvas.sh env-file <task> <wait-seconds> <agent> <out-file>
 #   fm-nodeterm-canvas.sh close <task>
 #   fm-nodeterm-canvas.sh view <tmux-socket> <window-target> <viewer-session>
 #   fm-nodeterm-canvas.sh check-group <label>
@@ -111,14 +112,18 @@
 # id from the caller or from NODETERM_NODE_ID: a worker launched in a tmux
 # window inherits the supervisor's own node id there, not its view's.
 #
-# node-id prints the task's recorded canvas_node=, polling its record every
-# 0.2 seconds for up to <wait-seconds> (default 0) while the record exists, and
-# prints nothing when the flag is absent, the record is gone, or no node is
-# recorded in time. The launch exports the printed id as NODETERM_NODE_ID, with
-# NODETERM_AGENT_ID set to the harness, so the worker's nodeterm hooks report
-# as its own view's node; it waits because open runs only after the launch is
-# sent. A worker without a printed id, and every other launch, unsets both, so
-# no worker reports as the supervisor's node it would otherwise inherit.
+# env-file reads the task's recorded canvas_node=, polling its record every
+# 0.2 seconds for up to <wait-seconds> while the record exists, and writes
+# <out-file> as one plain export statement setting NODETERM_NODE_ID to that
+# node and NODETERM_AGENT_ID to <agent>. It writes nothing and exits 1 when the
+# flag is absent, the record is gone, or no node is recorded in time. The
+# launch runs it in the pane and sources the result, so the worker's nodeterm
+# hooks report as its own view's node while the pane shell (fish included)
+# only parses a simple command, && and an export list; it waits because open
+# runs only after the launch is sent. Every launch with the flag present first
+# exports both names empty, so a worker without a written file, and every
+# other launch, never reports as the supervisor's node it would otherwise
+# inherit.
 #
 # close reads canvas_node= from the task record and asks the shim, in a
 # detached background process, to close exactly that node, because the desktop
@@ -173,7 +178,7 @@ TITLE_MAX=60
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 
 usage() {
-  echo "usage: fm-nodeterm-canvas.sh open <task> | sync | card <task> <column> | node-id <task> [<wait-seconds>] | close <task> | view <tmux-socket> <window-target> <viewer-session> | check-group <label>" >&2
+  echo "usage: fm-nodeterm-canvas.sh open <task> | sync | card <task> <column> | env-file <task> <wait-seconds> <agent> <out-file> | close <task> | view <tmux-socket> <window-target> <viewer-session> | check-group <label>" >&2
   exit 2
 }
 
@@ -637,23 +642,29 @@ cmd_card() {
   return 0
 }
 
-cmd_node_id() {
-  local task=$1 wait=${2:-0} meta node polls=0
+cmd_env_file() {
+  local task=$1 wait=$2 agent=$3 out=$4 meta node polls=0 tmp
   valid_task "$task" || usage
   case "$wait" in ''|*[!0-9]*) usage ;; esac
-  canvas_enabled || return 0
+  case "$agent" in ''|*[!A-Za-z0-9._-]*) usage ;; esac
+  [ -n "$out" ] || usage
+  canvas_enabled || return 1
   meta="$STATE/$task.meta"
   while [ -f "$meta" ]; do
     node=$(meta_value "$meta" canvas_node)
     if [ -n "$node" ] && valid_node_id "$node"; then
-      printf '%s\n' "$node"
+      tmp=$(mktemp "$out.XXXXXX") || return 1
+      if ! printf 'export NODETERM_NODE_ID=%s NODETERM_AGENT_ID=%s\n' "$(squote "$node")" "$(squote "$agent")" >"$tmp" || ! mv -f "$tmp" "$out"; then
+        rm -f "$tmp"
+        return 1
+      fi
       return 0
     fi
-    [ "$polls" -lt "$((wait * 5))" ] || return 0
+    [ "$polls" -lt "$((wait * 5))" ] || return 1
     sleep 0.2
     polls=$((polls + 1))
   done
-  return 0
+  return 1
 }
 
 cmd_close() {
@@ -716,7 +727,7 @@ case "$verb" in
   open) [ "$#" -eq 1 ] || usage; cmd_open "$1" ;;
   sync) [ "$#" -eq 0 ] || usage; cmd_sync ;;
   card) [ "$#" -eq 2 ] || usage; cmd_card "$1" "$2" ;;
-  node-id) [ "$#" -eq 1 ] || [ "$#" -eq 2 ] || usage; cmd_node_id "$@" ;;
+  env-file) [ "$#" -eq 4 ] || usage; cmd_env_file "$@" || exit 1 ;;
   close) [ "$#" -eq 1 ] || usage; cmd_close "$1" ;;
   view) [ "$#" -eq 3 ] || usage; cmd_view "$1" "$2" "$3" ;;
   check-group)

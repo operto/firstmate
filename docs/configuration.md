@@ -745,7 +745,7 @@ When that close leaves a frame this home created with no node inside it, cleanup
 The flag is best-effort: a missing or unreachable nodeterm shim, a refusal, or another backend prints one note line and the spawn continues unchanged.
 A shim call that gets no reply within its bound may still take effect, so its note says the node may still appear on the canvas and names the call's request id.
 With the file absent, spawn and cleanup never contact nodeterm, and a `--canvas-group` label is only recorded.
-The flag takes effect on the next spawn, applies to neither relaunches nor secondmates, and is a home-local preference that is not inherited by secondmate homes.
+The flag takes effect on the next spawn, opens no new canvas node for a relaunch or a secondmate, and is a home-local preference that is not inherited by secondmate homes.
 [`bin/fm-nodeterm-canvas.sh`](../bin/fm-nodeterm-canvas.sh)'s header owns the shim lookup, the attach mechanics, the title and status vocabulary, the card moves, the grouping procedure, and its environment overrides.
 
 ## Away-mode supervisor backend (FM_SUPERVISOR_BACKEND / FM_SUPERVISOR_TARGET)
