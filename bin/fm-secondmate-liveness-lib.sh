@@ -53,6 +53,13 @@
 # The attempt ledger (.secondmate-relaunch-<id>, one line per attempt plus one
 # per outcome) is both the durable relaunch record and the input to the
 # watcher's relaunch bound; teardown removes it.
+#
+# A LIVE mate that is stalled at its prompt is a different recovery: the
+# watcher's steering-inbox stall path (bin/fm-watch.sh secondmate_stall_recover)
+# replaces it through the guarded control plane, `bin/fm-control.sh <id>
+# relaunch`, via fm_secondmate_liveness_control_relaunch below. That path takes
+# the same per-home relaunch lock and appends to the same ledger, so stall and
+# death relaunches share one per-mate bound.
 
 set -u
 
@@ -382,4 +389,46 @@ fm_secondmate_liveness_relaunch() {  # <meta> <id> [timeout-secs]
   fi
   fm_lock_release "$relaunch_lock" || true
   return "$rc"
+}
+
+# fm_secondmate_liveness_control_relaunch <id> [lock-wait-secs]
+#
+# Replaces a live but stalled local secondmate in place through
+# `bin/fm-control.sh <id> relaunch` (FM_SECONDMATE_CONTROL_BIN overrides the
+# executable for tests), which stops the agent it finds, launches the
+# replacement into the same endpoint, and verifies it alive within its own
+# bounded waits. The per-home relaunch lock wait is bounded like
+# fm_secondmate_liveness_relaunch's, and the attempt and its outcome are
+# ledgered the same way. Returns 0 relaunched; 1 the control relaunch failed
+# (combined output in FM_SM_LIVE_OUT); 2 the lock wait expired; 3 the ledger
+# could not be read or appended. On 2 and 3 nothing was stopped, launched, or
+# ledgered and FM_SM_LIVE_REASON says why. Caller holds the per-mate liveness
+# lock and owns reporting.
+fm_secondmate_liveness_control_relaunch() {  # <id> [lock-wait-secs]
+  local id=$1 wait_seconds=${2:-600} relaunch_lock rc=0
+  FM_SM_LIVE_OUT='' FM_SM_LIVE_REASON=''
+  if ! fm_secondmate_liveness_recent_attempts "$id" 0 >/dev/null; then
+    FM_SM_LIVE_REASON="relaunch ledger $STATE/.secondmate-relaunch-$id is unreadable"
+    return 3
+  fi
+  fm_sm_live_require_locks || return 3
+  relaunch_lock="$STATE/.secondmate-relaunch.lock"
+  if ! fm_lock_acquire_wait_bounded "$relaunch_lock" "$wait_seconds"; then
+    FM_SM_LIVE_REASON="another secondmate relaunch still owns the per-home relaunch lock after ${wait_seconds}s"
+    return 2
+  fi
+  if ! fm_secondmate_liveness_ledger_add "$id" attempt; then
+    fm_lock_release "$relaunch_lock" || true
+    FM_SM_LIVE_REASON="relaunch ledger $STATE/.secondmate-relaunch-$id is unwritable"
+    return 3
+  fi
+  FM_SM_LIVE_OUT=$(FM_SPAWN_NO_GUARD=1 FM_HOME="${FM_HOME:-}" \
+    "${FM_SECONDMATE_CONTROL_BIN:-$FM_ROOT/bin/fm-control.sh}" "$id" relaunch 2>&1 < /dev/null) || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    fm_secondmate_liveness_ledger_add "$id" relaunched || true
+  else
+    fm_secondmate_liveness_ledger_add "$id" failed || true
+  fi
+  fm_lock_release "$relaunch_lock" || true
+  [ "$rc" -eq 0 ] || return 1
 }

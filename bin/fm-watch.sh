@@ -196,8 +196,13 @@
 #                          recorded endpoint, got the recovery-grade `dead` or
 #                          `missing` verdict, and relaunched it through the
 #                          same guarded fm-spawn.sh --secondmate path the
-#                          session-start sweep uses; one wake per relaunch, and
-#                          state/.secondmate-relaunch-<id> keeps the durable
+#                          session-start sweep uses; or a live local mate's
+#                          steering-inbox ladder was spent and its pane stayed
+#                          unchanged for FM_SECONDMATE_INBOX_STALL_SECS, so it
+#                          was replaced through fm-control.sh <id> relaunch and
+#                          its unhandled records are rung into the replacement
+#                          (secondmate_stall_recover); one wake per relaunch,
+#                          and state/.secondmate-relaunch-<id> keeps the durable
 #                          per-mate count (bin/fm-secondmate-liveness-lib.sh)
 #   check: secondmate <id> auto-relaunch failed after <cause>: <detail>
 #                          the same verdict authorized recovery but the
@@ -207,7 +212,10 @@
 #                          a mate that kept dying exceeded its bounded relaunch
 #                          budget and is parked until a probe reads it live
 #                          again (FM_SECONDMATE_LIVENESS_MAX_ATTEMPTS and
-#                          FM_SECONDMATE_LIVENESS_WINDOW_SECS)
+#                          FM_SECONDMATE_LIVENESS_WINDOW_SECS); a mate that
+#                          keeps stalling spends the same budget and then
+#                          surfaces through the unread-instruction stale wake,
+#                          which names the spent budget
 # For normal supervision, resume the session-start primary-harness protocol
 # after each printed reason. Direct duplicate invocations of this script still
 # no-op through the watcher singleton lock. A live holder whose beacon is stale
@@ -477,6 +485,12 @@ SECONDMATE_LIVENESS_MAX_ATTEMPTS=${FM_SECONDMATE_LIVENESS_MAX_ATTEMPTS:-}
 case "$SECONDMATE_LIVENESS_MAX_ATTEMPTS" in ''|*[!0-9]*|0) SECONDMATE_LIVENESS_MAX_ATTEMPTS=3 ;; esac
 SECONDMATE_LIVENESS_WINDOW_SECS=${FM_SECONDMATE_LIVENESS_WINDOW_SECS:-}
 case "$SECONDMATE_LIVENESS_WINDOW_SECS" in ''|*[!0-9]*|0) SECONDMATE_LIVENESS_WINDOW_SECS=3600 ;; esac
+# Secondmate STALL recovery (secondmate_stall_recover): once a live local
+# mate's steering-inbox ladder is spent, its pane must stay byte-identical for
+# this long before the watcher replaces the agent through the control plane.
+# Stall and death relaunches share the attempt bound above.
+SECONDMATE_INBOX_STALL_SECS=${FM_SECONDMATE_INBOX_STALL_SECS:-}
+case "$SECONDMATE_INBOX_STALL_SECS" in ''|*[!0-9]*|0) SECONDMATE_INBOX_STALL_SECS=120 ;; esac
 # A crew that declared a pause is idling on a known external wait, so its stale
 # pane is absorbed rather than wedge-escalated.
 # A captain-held or paused crew whose agent has confidently exited uses the same
@@ -642,13 +656,111 @@ inbox_steer_busy() {  # <window> <backend> <task> <tail40>
   fi
 }
 
+# secondmate_stall_recover: the one automatic action on a spent steering-inbox
+# ladder. A live local persistent secondmate that sits at its prompt with a
+# steer it never acknowledged is not helped by more doorbells, while a fresh
+# agent in the same endpoint is, so the ordinary stale escalation is replaced
+# by `bin/fm-control.sh <id> relaunch` once the stall is proven. Proof is the
+# spent ladder (every doorbell found the pane not busy) plus a pane that stays
+# byte-identical for SECONDMATE_INBOX_STALL_SECS (fm_task_inbox_stall_observe),
+# because Codex and other adapters without a semantic idle verdict still render
+# a working turn. A pane that changes, a ship or scout, a remote mate, a
+# backend the control plane cannot relaunch on, a failed capture, or an agent
+# not read alive keeps the ordinary escalation.
+# The per-mate liveness lock serializes this with the liveness tick and the
+# session-start sweep; stall relaunches ledger into the same per-mate record
+# and spend the same SECONDMATE_LIVENESS_MAX_ATTEMPTS budget, so a mate that
+# keeps stalling gets the ordinary stale escalation, naming the spent budget,
+# instead of another relaunch. A successful relaunch restarts the ladder so
+# every still-unhandled record is rung into the replacement
+# (fm_task_inbox_restart_ladder) and queues one `check: secondmate <id>
+# auto-relaunched` wake; a failed one queues the matching `auto-relaunch
+# failed` wake and marks the record escalated.
+# Returns 0 when this poll's escalation is consumed (deferred, relaunched, or
+# failed and surfaced) and 1 when the ordinary escalation must run, with
+# SECONDMATE_STALL_NOTE holding any suffix that explains a skipped relaunch.
+SECONDMATE_STALL_NOTE=
+secondmate_stall_recover() {  # <window> <task> <record> <count> <tail40>
+  local w=$1 task=$2 rec=$3 count=$4 tail40=$5
+  local meta observed idle attempts backend cause reason notify_key queued now rc
+  SECONDMATE_STALL_NOTE=
+  meta="$STATE/$task.meta"
+  [ -f "$meta" ] || return 1
+  [ "$(fm_meta_get "$meta" kind 2>/dev/null)" = secondmate ] || return 1
+  [ -z "$(fm_meta_get "$meta" remote_host 2>/dev/null)" ] || return 1
+  [ -n "$tail40" ] || return 1
+  backend=$(window_backend "$w")
+  fm_backend_capable "$backend" relaunch || return 1
+  fm_backend_capable "$backend" state-verified || return 1
+  [ "$(fm_backend_agent_state "$backend" "$w" 2>/dev/null || true)" = alive ] || return 1
+  observed=$(fm_task_inbox_stall_observe "$STATE" "$task" "$rec" \
+    "$(printf '%s' "$tail40" | hash_pane)") || return 1
+  case "$observed" in
+    first) return 0 ;;
+    same\ *) idle=${observed#same } ;;
+    *) return 1 ;;
+  esac
+  [ "$idle" -ge "$SECONDMATE_INBOX_STALL_SECS" ] || return 0
+  # A busy lock means the liveness tick or sweep is mid-episode on this mate.
+  fm_secondmate_liveness_lock "$task" || return 0
+  if [ -e "$STATE/.secondmate-relaunch-bound-$task" ]; then
+    SECONDMATE_STALL_NOTE="; automatic relaunch is parked for this mate, so it was not relaunched"
+  elif ! attempts=$(fm_secondmate_liveness_recent_attempts "$task" "$SECONDMATE_LIVENESS_WINDOW_SECS"); then
+    SECONDMATE_STALL_NOTE="; its relaunch ledger is unreadable, so it was not relaunched"
+  elif [ "$attempts" -ge "$SECONDMATE_LIVENESS_MAX_ATTEMPTS" ]; then
+    SECONDMATE_STALL_NOTE="; not relaunched again: $attempts automatic relaunches already in ${SECONDMATE_LIVENESS_WINDOW_SECS}s, so it keeps stalling"
+  fi
+  if [ -n "$SECONDMATE_STALL_NOTE" ]; then
+    fm_secondmate_liveness_unlock "$task"
+    return 1
+  fi
+  cause="an unacknowledged steering-inbox message ${rec##*/} after $count doorbells and ${idle}s of an unchanged pane"
+  now=$(date +%s)
+  rc=0
+  fm_secondmate_liveness_control_relaunch "$task" "$SECONDMATE_LIVENESS_TIMEOUT" || rc=$?
+  case "$rc" in
+    0)
+      reason="check: secondmate $task auto-relaunched after $cause (backend=$backend)"
+      notify_key="secondmate-relaunch-$task-$now"
+      fm_task_inbox_restart_ladder "$STATE" "$task" \
+        || reason="$reason; its steering-inbox ladder could not be restarted, so redelivery needs recovery"
+      ;;
+    1)
+      reason="check: secondmate $task auto-relaunch failed after $cause: $(fm_sm_live_first_line "$FM_SM_LIVE_OUT")"
+      notify_key="secondmate-relaunch-failed-$task-$now"
+      ;;
+    2)
+      fm_secondmate_liveness_unlock "$task"
+      triage_log "secondmate $task stall relaunch deferred: $FM_SM_LIVE_REASON"
+      return 0
+      ;;
+    *)
+      fm_secondmate_liveness_unlock "$task"
+      SECONDMATE_STALL_NOTE="; $FM_SM_LIVE_REASON, so it was not relaunched"
+      return 1
+      ;;
+  esac
+  fm_secondmate_liveness_unlock "$task"
+  queued=$(fm_wake_queued_keys check)
+  if ! printf '%s\n' "$queued" | grep -Fx "$notify_key" >/dev/null 2>&1; then
+    fm_wake_append check "$notify_key" "$reason" || exit 1
+  fi
+  if [ "$rc" -ne 0 ] && [ -f "$rec" ] && ! fm_task_inbox_record_escalated "$STATE" "$task" "$rec"; then
+    echo "error: relaunch-failure wake was queued for $task but its inbox escalation marker could not be written" >&2
+    exit 1
+  fi
+  triage_log "secondmate $task stall: ${reason#check: }"
+  wake "$reason"
+}
+
 # Steering-inbox loss detection, one cheap check per recorded window per poll.
 # bin/fm-task-inbox-lib.sh owns delivery, busy-deferral, retry, and escalation policy.
 # Endpoint and busy checks precede delivery so recovery never types into a busy,
 # dead, or missing worker; the ring helper protects pending composer text.
 # Normal retries keep the watcher blocking rather than waking firstmate.
 # Runs for secondmates too: their pane-staleness exemption is about quiet panes
-# being healthy, while an unacknowledged instruction can still be a stuck steer.
+# being healthy, while an unacknowledged instruction can still be a stuck steer,
+# and a spent idle ladder there goes to secondmate_stall_recover first.
 inbox_steer_check() {  # <window> <task>
   local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
@@ -728,7 +840,10 @@ inbox_steer_check() {  # <window> <task>
       triage_log "steer-inbox retry ring: $task ${rec##*/} result=$ring_rc"
       ;;
     escalate)
-      reason=${reason:-"stale: $w (unread firstmate instruction: $rec still unhandled after $count doorbell delivery attempts with an idle pane; inspect the worker)"}
+      if [ -z "$reason" ]; then
+        ! secondmate_stall_recover "$w" "$task" "$rec" "$count" "$tail40" || return 0
+        reason="stale: $w (unread firstmate instruction: $rec still unhandled after $count doorbell delivery attempts with an idle pane$SECONDMATE_STALL_NOTE; inspect the worker)"
+      fi
       if [ ! -d "${rec%/*}" ] || [ ! -f "$rec" ]; then
         fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
         return 0
