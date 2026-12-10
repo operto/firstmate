@@ -1,0 +1,21 @@
+documented example line (docs/configuration.md): channel=#pr-review-request
+$ cat config/pr-announce
+channel=#pr-review-request
+$ fm-pr-announce.sh config
+channel=#pr-review-request
+exit=0
+$ fm-pr-announce.sh batch b1 t1
+exit=0
+$ fm-pr-announce.sh status b1
+batch: b1 waiting
+waiting	t1
+exit=0
+$ fm-pr-announce.sh list
+b1	waiting
+exit=0
+--- adversarial: channel with whitespace
+fm-pr-announce: config/pr-announce: channel needs one value without whitespace
+exit=1
+--- adversarial: config absent
+fm-pr-announce: config/pr-announce is absent; PR announcements are off
+exit=1
