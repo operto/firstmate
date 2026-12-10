@@ -45,7 +45,8 @@ channel=#pr-review-request
 channel_id=C0A020XNR1Q
 ```
 
-Firstmate then posts each batch of your ready PRs to that channel; [PR announcements](configuration.md#pr-announcements-configpr-announce) owns what it posts and when.
+Firstmate then posts each batch of ready PRs it ships to that channel; [PR announcements](configuration.md#pr-announcements-configpr-announce) owns what it posts and when.
+PRs you open by hand are not announced, so post those to the channel yourself.
 
 ### Start the watch
 
