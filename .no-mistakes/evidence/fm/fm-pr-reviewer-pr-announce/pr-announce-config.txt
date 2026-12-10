@@ -1,0 +1,28 @@
+## S3 adversarial: no config/pr-announce (announcements stay off)
+fm-pr-announce: config/pr-announce is absent; PR announcements are off
+exit=1
+
+## S1: config block copied verbatim from docs/secondmate-charter-templates.md
+channel=#pr-review-request
+channel_id=C0A020XNR1Q
+--- fm-pr-announce.sh config:
+channel=#pr-review-request
+channel_id=C0A020XNR1Q
+exit=0
+
+## S2: announcement batch flow under that config
+batch exit=0
+batch: b1 waiting
+waiting	t1
+status(waiting) exit=0
+ready exit=0
+batch: b1 ready
+post	https://gitlab.com/example/repo/-/merge_requests/7	approval not read (not a GitHub pull request)
+status exit=0
+posted exit=0
+b1	posted
+list exit=0
+
+## S3b adversarial: mangled copy (whitespace in value)
+fm-pr-announce: config/pr-announce: channel needs one value without whitespace
+exit=1
