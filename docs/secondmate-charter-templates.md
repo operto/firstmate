@@ -35,5 +35,20 @@ The route's summary is the whole charter flattened onto one line; shorten it to 
 `fm-spawn.sh --secondmate` launches the second mate in that home on your configured second mate harness.
 Each script's `--help` and header own its exact flags and refusals.
 
+### Announce your own ready PRs in the same channel
+
+The reviewer never reviews your own PRs, so to have teammates review them, let your primary firstmate post them to #pr-review-request.
+Create the home-local `config/pr-announce` in your primary firstmate home with:
+
+```text
+channel=#pr-review-request
+channel_id=C0A020XNR1Q
+```
+
+Firstmate then posts each batch of ready PRs it ships to that channel; [PR announcements](configuration.md#pr-announcements-configpr-announce) owns what it posts and when.
+PRs you open by hand are not announced, so post those to the channel yourself.
+
+### Start the watch
+
 A second mate does nothing until its firstmate routes it work, so finish by telling your firstmate to start the PR-reviewer watch.
 Asking your firstmate to set up the PR-reviewer second mate from this template for your GitHub login does the same steps for you.
