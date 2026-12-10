@@ -42,6 +42,9 @@
 #   (q3) no-mistakes + squash-merged, same file, different content   -> REFUSE
 #   (q4) no-mistakes + squash-merged rebased local plus extra commit -> REFUSE
 #   (q5) gh down + squash-merged stale local, content not in default -> REFUSE
+#   (q7) recorded pr= still open, commits on origin -> REFUSE (names the PR);
+#        same with --force -> ALLOW; merged or closed -> ALLOW; no pr= -> ALLOW;
+#        forge unreadable -> warning, ALLOW
 #   (q6) GitLab MR merged by squash or train, main moved on, MR head unfetched,
 #        config/park-on-review or config/auto-land present -> ALLOW; open MR -> REFUSE;
 #        neither flag -> REFUSE without a glab read, as before the opt-in
@@ -1198,6 +1201,92 @@ test_no_mistakes_origin_remote_allows() {
   grep -F 'blockers are gone and date is due' "$case_dir/stdout" >/dev/null \
     || fail "nm-origin: teardown manual prompt did not preserve date-gate check"
   pass "no-mistakes worktree with HEAD on origin is torn down (no regression)"
+}
+
+# Override GitHub reads to report PR 7 in the given state (OPEN, MERGED, or CLOSED)
+# through both the GraphQL record read and gh-axi pr view.
+add_gh_pr_state() {
+  local case_dir=$1 state=$2 merged=false lower
+  [ "$state" != MERGED ] || merged=true
+  lower=$(printf '%s' "$state" | tr '[:upper:]' '[:lower:]')
+  cat > "$case_dir/fakebin/gh" <<SH
+#!/usr/bin/env bash
+case "\${1:-} \${2:-}" in
+  "api graphql") printf '%s\n' 'state=$state' 'merged=$merged' ; exit 0 ;;
+esac
+echo "error: pull request not found" >&2
+exit 1
+SH
+  cat > "$case_dir/fakebin/gh-axi" <<SH
+#!/usr/bin/env bash
+case "\${1:-} \${2:-}" in
+  "pr view") printf '%s\n' "pull_request:" "  number: 7" "  state: $lower" ; exit 0 ;;
+esac
+exit 1
+SH
+  chmod +x "$case_dir/fakebin/gh" "$case_dir/fakebin/gh-axi"
+}
+
+# A case whose commits are already on origin, so only the recorded PR's state
+# can stop cleanup. Args: name pr-state (OPEN|MERGED|CLOSED|none|unreadable)
+make_pushed_case_with_pr_state() {
+  local name=$1 state=$2 case_dir
+  case_dir=$(make_case "$name")
+  write_meta "$case_dir" no-mistakes ship
+  wt_commit "$case_dir" "pushed work"
+  git -C "$case_dir/wt" push -q origin fm/task-x1
+  git -C "$case_dir/project" fetch -q origin
+  case "$state" in
+    none) ;;
+    unreadable) append_pr_meta_url "$case_dir" ;;
+    *) append_pr_meta_url "$case_dir"; add_gh_pr_state "$case_dir" "$state" ;;
+  esac
+  printf '%s\n' "$case_dir"
+}
+
+test_open_recorded_pr_refuses_cleanup() {
+  local case_dir rc head state
+  case_dir=$(make_pushed_case_with_pr_state pr-open OPEN)
+  head=$(git -C "$case_dir/wt" rev-parse HEAD)
+  set +e
+  run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 1 "$rc" "pr-open: teardown should refuse while the recorded PR is open"
+  grep -F "REFUSED: ship task task-x1's PR https://github.com/example/repo/pull/7 is still open." "$case_dir/stderr" >/dev/null \
+    || fail "pr-open: refusal did not name the open PR: $(cat "$case_dir/stderr")"
+  grep -F "Merge it (bin/fm-pr-merge.sh) or close it first" "$case_dir/stderr" >/dev/null \
+    || fail "pr-open: refusal did not say to merge or close the PR first"
+  assert_refusal_retained_task_state "$case_dir" pr-open "$head"
+
+  set +e
+  run_teardown "$case_dir" --force > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "pr-open-force: --force should still clean up: $(cat "$case_dir/stderr")"
+  assert_absent "$case_dir/state/task-x1.meta" "pr-open-force: --force left the task record"
+
+  for state in MERGED CLOSED none; do
+    case_dir=$(make_pushed_case_with_pr_state "pr-$state" "$state")
+    set +e
+    run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+    rc=$?
+    set -e
+    expect_code 0 "$rc" "pr-$state: teardown should clean up: $(cat "$case_dir/stderr")"
+    ! grep -q REFUSED "$case_dir/stderr" || fail "pr-$state: teardown printed a REFUSED line"
+    ! grep -q 'could not read the state' "$case_dir/stderr" || fail "pr-$state: teardown warned about an unreadable PR"
+    assert_absent "$case_dir/state/task-x1.meta" "pr-$state: teardown left the task record"
+  done
+
+  case_dir=$(make_pushed_case_with_pr_state pr-unreadable unreadable)
+  set +e
+  run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "pr-unreadable: landed work should still clean up: $(cat "$case_dir/stderr")"
+  grep -F "warning: could not read the state of task-x1's recorded PR https://github.com/example/repo/pull/7" "$case_dir/stderr" >/dev/null \
+    || fail "pr-unreadable: teardown did not warn that the PR state was unreadable"
+  pass "an open recorded PR refuses cleanup (--force overrides); merged, closed, no PR, and an unreadable forge clean up as before"
 }
 
 test_no_mistakes_truly_unpushed_refuses() {
@@ -6743,6 +6832,7 @@ test_reachable_work_needs_no_fetch
 test_hung_fetch_is_bounded_and_refuses
 test_gate_remote_is_not_refreshed_into_landed
 test_no_mistakes_origin_remote_allows
+test_open_recorded_pr_refuses_cleanup
 test_no_mistakes_truly_unpushed_refuses
 test_no_mistakes_mirror_only_branch_refuses
 test_local_only_force_overrides_unpushed
