@@ -1841,10 +1841,10 @@ content_in_default() {
 
 # Does the forge still report the task's recorded pr= open? Reads it through
 # bin/fm-pr-lib.sh's provider record readers; a GitLab merge request is read
-# only under the same opt-in as pr_is_merged (gitlab_mr_landing_opted_in).
-# Returns 0 when open, 1 when it is merged or closed or no pr= is recorded, and 2
-# when the URL does not parse, the forge cannot be read, or the read is not
-# opted in.
+# only under the same park-on-review setting as pr_is_merged
+# (gitlab_mr_landing_opted_in). Returns 0 when open, 1 when it is merged or
+# closed or no pr= is recorded, and 2 when the URL does not parse, the forge
+# cannot be read, or that setting disables the read.
 recorded_pr_is_open() {
   local state
   [ -n "$PR_URL" ] || return 1
