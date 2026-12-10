@@ -997,7 +997,7 @@ The flag takes effect at the next check sweep, and is a home-local preference th
 
 The optional local, gitignored `config/pr-announce` file opts this home into posting each ship task's ready PR to one team chat channel for review.
 It holds `key=value` lines: `channel` names the channel, `channel_id` gives the chat tool's id for it, at least one of the two is required, and an optional `example` gives an `https://` link to a message whose format announcements copy.
-For example, `channel=#review-requests` alone is a complete file.
+For example, `channel=#pr-review-request` alone is a complete file.
 The file is the captain's standing approval to post ready PRs to that one channel without asking; it changes no delivery mode or merge authority, and Firstmate posts nowhere else because of it.
 Tasks dispatched together for one ask form a batch, and Firstmate waits until every member has a ready PR or has otherwise ended, then posts one message listing only the batch's PRs that are still open, not drafts, and not yet approved.
 A task dispatched alone is a batch of one and is posted as soon as its PR is ready.
