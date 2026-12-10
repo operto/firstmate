@@ -7943,6 +7943,31 @@ fi
 # launch and the launch-env-allowlist `env -i` wrapper.
 LAUNCH="export FM_TASK_INBOX=$(shell_quote "$STATE_REAL/$ID.inbox"); $LAUNCH"
 LAUNCH="export COMPACT_ADVISER_DISABLE=1; $LAUNCH"
+# With canvas views on (docs/configuration.md "Canvas worker views"), a worker
+# never inherits a nodeterm canvas identity from its pane: a pane made by a tmux
+# server started inside nodeterm carries the supervisor's own NODETERM_NODE_ID,
+# so the worker's nodeterm hooks and canvas calls would act as the supervisor's
+# node. Every such launch exports both names empty. A claude or codex ship or
+# scout on tmux then takes the id of the node its own view records, waiting
+# briefly at launch because that view opens just after the launch is sent; the
+# helper writes a plain export statement into the private launch directory
+# that the launch sources, so the pane shell (fish included) still parses only
+# a simple command, && and export lists. Without a recorded node the worker
+# starts with no canvas identity. Without the flag the launch is left untouched.
+if [ -e "$CONFIG/nodeterm-canvas" ]; then
+  LAUNCH_NODETERM="export NODETERM_NODE_ID= NODETERM_AGENT_ID="
+  if [ "$BACKEND" = tmux ] && { [ "$KIND" = ship ] || [ "$KIND" = scout ]; }; then
+    case "$HARNESS" in
+    claude | codex)
+      canvas_node_wait=20
+      [ "$RELAUNCH" -eq 0 ] || canvas_node_wait=0
+      NODETERM_ENV_FILE=$(shell_quote "$LAUNCH_DIR/nodeterm.$SPAWN_GEN.sh")
+      LAUNCH_NODETERM="$LAUNCH_NODETERM; env FM_HOME=$(shell_quote "$FM_HOME") FM_STATE_OVERRIDE=$(shell_quote "$STATE") FM_CONFIG_OVERRIDE=$(shell_quote "$CONFIG") $(shell_quote "$FM_ROOT/bin/fm-nodeterm-canvas.sh") env-file $(shell_quote "$ID") $canvas_node_wait $HARNESS $NODETERM_ENV_FILE 2>/dev/null && . $NODETERM_ENV_FILE"
+      ;;
+    esac
+  fi
+  LAUNCH="$LAUNCH_NODETERM; $LAUNCH"
+fi
 # When the live-harness gate has exported DISABLE_AUTOUPDATER into this spawn's
 # own environment, carry it into the launch command text so Claude Code's
 # auto-updater cannot rewrite the shared binary during a live run. Embedding the

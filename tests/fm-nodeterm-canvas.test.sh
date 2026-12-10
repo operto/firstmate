@@ -18,11 +18,23 @@ TMP_ROOT=$(fm_test_tmproot fm-nodeterm-canvas)
 # call to <dir>/calls and answers in nodeterm's own reply wording. A
 # --request-id value is logged to <dir>/request-ids instead of the call line. A
 # <dir>/down file makes every call fail the way an unreachable app does; a
-# <dir>/hang file makes open-terminal outlast the caller's bound.
+# <dir>/hang file makes open-terminal outlast the caller's bound; a
+# <dir>/no-assign file makes assign fail the way a shim without that verb does.
+# assign to a column <dir>/board does not list (case-insensitively) replies in
+# nodeterm's own "no column" wording and moves nothing; <dir>/no-column-fails
+# makes that reply go to stderr with a non-zero exit. <dir>/board uses
+# nodeterm's board format with To Do, In Progress, and Done columns unless a
+# test rewrites it.
 make_stub_shim() {  # <dir>
   local dir=$1
   mkdir -p "$dir"
   : > "$dir/nodes"
+  cat > "$dir/board" <<'EOF'
+To Do (0) [column id: kcol-todo]:
+In Progress (1) [column id: kcol-doing]:
+ - Terminal (id: term-other)
+Done (0) [column id: kcol-done]:
+EOF
   cat > "$dir/nodeterm.sh" <<'SH'
 #!/bin/sh
 dir=$(cd "$(dirname "$0")" && pwd)
@@ -67,6 +79,29 @@ case "$verb" in
     mv "$dir/nodes.new" "$dir/nodes"
     printf 'ok\n'
     ;;
+  assign)
+    if [ -e "$dir/no-assign" ]; then
+      echo "unknown verb assign" >&2
+      exit 1
+    fi
+    column=
+    while [ "$#" -gt 0 ]; do
+      [ "$1" = --column ] && column=$2
+      shift
+    done
+    columns=$(sed -n 's/^\(.*\) ([0-9]*) \[column id: .*$/\1/p' "$dir/board")
+    want=$(printf '%s' "$column" | tr '[:upper:]' '[:lower:]')
+    if ! printf '%s\n' "$columns" | tr '[:upper:]' '[:lower:]' | grep -Fqx -- "$want"; then
+      reply="assign: no column \"$column\" — columns: $(printf '%s\n' "$columns" | paste -sd, - | sed 's/,/, /g')"
+      if [ -e "$dir/no-column-fails" ]; then
+        printf '%s\n' "$reply" >&2
+        exit 1
+      fi
+      printf '%s\n' "$reply"
+      exit 0
+    fi
+    printf 'ok\n'
+    ;;
   rename|move|arrange|ungroup) printf 'ok\n' ;;
   *) echo "unknown verb $verb" >&2; exit 1 ;;
 esac
@@ -101,6 +136,18 @@ esac
 exit 0
 SH
   chmod +x "$fakebin/tmux"
+  # tasks-axi answers `show <id>` from <dir>/titles/<id>, else as an unknown item.
+  cat > "$fakebin/tasks-axi" <<'SH'
+#!/usr/bin/env bash
+titles="$(dirname "$0")/../titles"
+if [ "${1:-}" = show ] && [ -f "$titles/${2:-}" ]; then
+  printf 'task:\n  id: %s\n  title: "%s"\n  state: in_flight\n' "$2" "$(cat "$titles/$2")"
+  exit 0
+fi
+printf 'error: task not found\ncode: NOT_FOUND\n'
+exit 1
+SH
+  chmod +x "$fakebin/tasks-axi"
   fm_fake_exit0 "$fakebin" treehouse no-mistakes
   printf '%s\n' "$fakebin"
 }
@@ -120,6 +167,11 @@ make_case() {  # <name> <on|off>
   [ "$2" = off ] || : > "$HOME_DIR/config/nodeterm-canvas"
   SHIM=$(make_stub_shim "$STUB")
   FAKEBIN=$(make_fakebin "$dir")
+  mkdir -p "$dir/titles"
+}
+
+backlog_title() {  # <task> <title>: the fake backlog's title for <task>
+  printf '%s' "$2" > "$(dirname "$HOME_DIR")/titles/$1"
 }
 
 make_spawnable() {
@@ -199,16 +251,206 @@ test_on_spawn_opens_and_records_a_view() {
   local out node
   make_case on on
   make_spawnable
+  backlog_title "$TASK" 'Canvas view check'
   out=$(spawn_task) || fail "spawn failed with the setting on: $out"
   assert_contains "$out" "spawned $TASK" "the spawn did not report success"
   node=$(sed -n 's/^canvas_node=//p' "$HOME_DIR/state/$TASK.meta")
   assert_equals "term-stub-1" "$node" "recorded canvas node"
   assert_call "open-terminal --cwd $WT_DIR --cmd='$ROOT/bin/fm-nodeterm-canvas.sh' view '/fake/tmux/socket' 'firstmate:fm-$TASK' 'fm-canvas-$TASK'" \
     "the view did not attach to the task's own window"
-  assert_call "rename --node term-stub-1 --title $TASK" "the view was not titled with the task id"
+  assert_call "rename --node term-stub-1 --title Canvas view check — 🔨 working" \
+    "the view was not titled with the backlog title and its status"
+  assert_grep 'canvas_label=Canvas view check' "$HOME_DIR/state/$TASK.meta" "the title label was not recorded"
+  assert_call "assign --node term-stub-1 --column In Progress" "the new card was not filed under In Progress"
   assert_no_regex '^(group|move) ' "$STUB/calls" "a single worker view was grouped"
   assert_request_ids 1
-  pass "setting on: a spawn opens one view attached to the task's window, titles it, and records its node id"
+  pass "setting on: a spawn opens one view attached to the task's window, titles it from the backlog, files its card, and records its node id"
+}
+
+test_title_falls_back_to_the_brief_then_the_task_id_and_names_the_runtime() {
+  local out
+  make_case runtime on
+  write_task_meta a harness=codex
+  write_task_meta b harness=claude
+  write_task_meta c harness=codex
+  backlog_title b 'A very long backlog title that keeps going well past the sixty character bound'
+  mkdir -p "$HOME_DIR/data/c"
+  cat > "$HOME_DIR/data/c/brief.md" <<'EOF'
+# Task
+## Context
+Not the intent.
+
+## Captain's intent
+
+> "Fix the flaky login retry"
+More context.
+
+## Firstmate spec
+Nothing to build.
+EOF
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open a 2>&1) || fail "open failed: $out"
+  assert_call "rename --node term-stub-1 --title a (Codex) — 🔨 working" \
+    "a task with neither a backlog title nor a brief was not titled with its id and runtime"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open b 2>&1) || fail "open failed: $out"
+  assert_call "rename --node term-stub-2 --title A very long backlog title that keeps going well past the… — 🔨 working" \
+    "a long title was not clipped at a word boundary, or a claude task named its runtime"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open c 2>&1) || fail "open failed: $out"
+  assert_call "rename --node term-stub-4 --title Fix the flaky login retry (Codex) — 🔨 working" \
+    "a task with no backlog title was not titled from its brief's intent"
+  pass "title: falls back to the brief's intent, then the task id, clips a long title, and names a non-claude runtime"
+}
+
+test_sync_retitles_on_a_state_change() {
+  local out
+  make_case sync on
+  write_task_meta a
+  backlog_title a 'Alpha fix'
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open a >/dev/null 2>&1 || fail "open failed"
+  # A node this home recorded but never titled, as before this behavior existed.
+  write_task_meta legacy canvas_node=term-legacy
+  printf 'working [at=1]: started\n' > "$HOME_DIR/state/legacy.status"
+
+  : > "$STUB/calls"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" sync 2>&1) || fail "sync failed: $out"
+  assert_equals "" "$(calls)" "an unchanged state renamed a node"
+
+  printf 'done [at=2]: PR https://github.com/o/r/pull/5 checks green\n' >> "$HOME_DIR/state/a.status"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" sync 2>&1) || fail "sync failed: $out"
+  assert_equals "rename --node term-stub-1 --title Alpha fix — 🟡 PR #5 ready for review" "$(calls)" "PR-ready rename"
+
+  : > "$STUB/calls"
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" sync >/dev/null 2>&1 || fail "second sync failed"
+  assert_equals "" "$(calls)" "a repeated sync renamed an unchanged node again"
+
+  printf 'needs-decision [at=3]: pick a column name\n' >> "$HOME_DIR/state/a.status"
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" sync >/dev/null 2>&1 || fail "third sync failed"
+  assert_equals "rename --node term-stub-1 --title Alpha fix — ⏸ waiting on your call" "$(calls)" "decision rename"
+  assert_no_grep 'term-legacy' "$STUB/calls" "a node this home never titled was renamed"
+
+  rm -f "$HOME_DIR/config/nodeterm-canvas"
+  printf 'failed [at=4]: gave up\n' >> "$HOME_DIR/state/a.status"
+  : > "$STUB/calls"
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" sync >/dev/null 2>&1 || fail "sync with the setting off failed"
+  assert_equals "" "$(calls)" "sync contacted nodeterm with the setting off"
+  pass "sync: renames a titled node once per state change and never touches untitled nodes"
+}
+
+test_open_skips_a_missing_assign_silently() {
+  local out
+  make_case noassign on
+  write_task_meta "$TASK"
+  : > "$STUB/no-assign"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" open "$TASK" 2>&1) || fail "open failed: $out"
+  assert_call "assign --node term-stub-1 --column In Progress" "open did not try to file the card"
+  assert_not_contains "$out" "nodeterm canvas" "a shim without assign printed a note"
+  assert_grep 'canvas_node=term-stub-1' "$HOME_DIR/state/$TASK.meta" "the node was not recorded"
+  pass "open: a shim without assign is skipped silently"
+}
+
+test_card_moves_only_the_recorded_node_and_notes_a_missing_column() {
+  local out rc
+  make_case card on
+  write_task_meta a canvas_node=term-mine
+  write_task_meta b
+
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" card a 'In Progress' 2>&1) || fail "card failed: $out"
+  assert_call "assign --node term-mine --column In Progress" "the card was not moved to In Progress"
+
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" card a 'In Review' 2>&1) || fail "card failed: $out"
+  assert_contains "$out" 'the board has no "In Review" column; card for a left where it is' "the missing column was not noted"
+  assert_not_contains "$out" "could not move" "a missing column was reported as a failure"
+
+  : > "$STUB/no-column-fails"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" card a 'In Review' 2>&1) || fail "card failed: $out"
+  assert_contains "$out" 'the board has no "In Review" column; card for a left where it is' "a failing missing-column reply was not noted"
+  assert_not_contains "$out" "could not move" "a failing missing-column reply was reported as a failure"
+  rm -f "$STUB/no-column-fails"
+
+  printf 'In Review (0) [column id: kcol-review]:\n' >> "$STUB/board"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" card a 'in review' 2>&1) || fail "card failed: $out"
+  assert_call "assign --node term-mine --column in review" "the card was not moved to a listed column"
+  assert_not_contains "$out" "nodeterm canvas" "a successful move printed a note"
+
+  : > "$STUB/down"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" card a 'In Progress' 2>&1) || fail "card failed: $out"
+  assert_contains "$out" "could not move the card for a to In Progress: Could not reach nodeterm" "an unreachable shim was not noted"
+  rm -f "$STUB/down"
+
+  : > "$STUB/calls"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" card a Done 2>&1)
+  rc=$?
+  assert_equals 2 "$rc" "card Done exit status"
+  assert_contains "$out" "done stays human" "card Done was not refused"
+  assert_equals "" "$(calls)" "card Done contacted nodeterm"
+
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" card b 'In Progress' 2>&1) || fail "card without a node failed: $out"
+  assert_contains "$out" "no canvas node recorded" "a task without a node was not noted"
+  assert_equals "" "$(calls)" "a task without a node contacted nodeterm"
+  pass "card: moves only the task's recorded node, notes a column the board lacks, never moves to Done"
+}
+
+# run_staged_launch: run the launch command this case's spawn staged, from a
+# shell that carries the supervisor's own nodeterm identity the way a pane of a
+# tmux server started inside nodeterm does, with a stand-in claude that records
+# the identity it was started with. Prints that record.
+run_staged_launch() {
+  local launch="" dir agentbin f
+  for f in /tmp/fm-"$TASK"+*/launch.*.sh; do
+    if [ -e "$f" ]; then launch=$f; break; fi
+  done
+  [ -n "$launch" ] || fail "the spawn staged no launch file"
+  dir=$(dirname "$HOME_DIR")
+  agentbin="$dir/agentbin"
+  mkdir -p "$agentbin"
+  cat > "$agentbin/claude" <<'SH'
+#!/bin/sh
+printf 'node=%s agent=%s\n' "${NODETERM_NODE_ID-unset}" "${NODETERM_AGENT_ID-unset}" > "$FM_TEST_AGENT_ENV"
+SH
+  chmod +x "$agentbin/claude"
+  # shellcheck disable=SC2016 # $1 expands in the inner sh, not here
+  env FM_TEST_AGENT_ENV="$dir/agent-env" NODETERM_NODE_ID=term-supervisor NODETERM_AGENT_ID=claude \
+    PATH="$agentbin:$PATH" sh -c '. "$1"' _ "$launch" >/dev/null 2>&1 || true
+  rm -rf "$(dirname "$launch")"
+  cat "$dir/agent-env" 2>/dev/null || true
+}
+
+test_worker_takes_its_own_node_id_only_with_canvas_views_on() {
+  local out
+  make_case inherit-off off
+  make_spawnable
+  out=$(spawn_task) || fail "spawn failed with the setting off: $out"
+  assert_equals "node=term-supervisor agent=claude" "$(run_staged_launch)" "worker identity with the setting off"
+
+  make_case inherit-on on
+  make_spawnable
+  out=$(spawn_task) || fail "spawn failed with the setting on: $out"
+  assert_equals "node=term-stub-1 agent=claude" "$(run_staged_launch)" "worker identity with the setting on"
+  pass "worker launch: leaves the inherited identity alone with the setting off, and reports as its own view's node with it on"
+}
+
+test_env_file_exports_only_a_recorded_node() {
+  local out sh_bin got
+  make_case envfile on
+  out="$TMP_ROOT/envfile/node.sh"
+  write_task_meta "$TASK"
+  ! in_home "$ROOT/bin/fm-nodeterm-canvas.sh" env-file "$TASK" 0 codex "$out" 2>/dev/null \
+    || fail "env-file succeeded without a recorded node"
+  assert_absent "$out" "env-file wrote a file without a recorded node"
+  write_task_meta "$TASK" canvas_node=term-own-7
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" env-file "$TASK" 0 codex "$out" \
+    || fail "env-file failed with a recorded node"
+  for sh_bin in sh bash zsh; do
+    command -v "$sh_bin" >/dev/null 2>&1 || continue
+    # shellcheck disable=SC2016 # $1 expands in the inner shell, not here
+    got=$(env NODETERM_NODE_ID=term-supervisor NODETERM_AGENT_ID=claude "$sh_bin" -c \
+      '. "$1" && printf "node=%s agent=%s" "$NODETERM_NODE_ID" "$NODETERM_AGENT_ID"' _ "$out")
+    assert_equals "node=term-own-7 agent=codex" "$got" "identity sourced by $sh_bin"
+  done
+  rm -f "$HOME_DIR/config/nodeterm-canvas" "$out"
+  ! in_home "$ROOT/bin/fm-nodeterm-canvas.sh" env-file "$TASK" 0 codex "$out" 2>/dev/null \
+    || fail "env-file succeeded with the setting off"
+  assert_absent "$out" "env-file wrote a file with the setting off"
+  pass "env-file: writes one export of the recorded node and agent, and nothing without a node or with the setting off"
 }
 
 test_unreachable_shim_leaves_the_spawn_unchanged() {
@@ -499,6 +741,12 @@ test_close_survives_a_failing_shim() {
 fm_test_run \
   test_off_spawn_never_calls_the_shim \
   test_on_spawn_opens_and_records_a_view \
+  test_title_falls_back_to_the_brief_then_the_task_id_and_names_the_runtime \
+  test_sync_retitles_on_a_state_change \
+  test_open_skips_a_missing_assign_silently \
+  test_card_moves_only_the_recorded_node_and_notes_a_missing_column \
+  test_worker_takes_its_own_node_id_only_with_canvas_views_on \
+  test_env_file_exports_only_a_recorded_node \
   test_unreachable_shim_leaves_the_spawn_unchanged \
   test_timed_out_open_names_its_request_id \
   test_missing_shim_is_a_noop \
