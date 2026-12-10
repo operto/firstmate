@@ -62,7 +62,12 @@ case "$verb" in
     printf 'group-stub-%s [group] frame\n' "$n" >> "$dir/nodes"
     printf 'grouped 2 node(s) into group-stub-%s\n' "$n"
     ;;
-  rename|move|arrange|close) printf 'ok\n' ;;
+  close)
+    grep -v "^$2 " "$dir/nodes" > "$dir/nodes.new"
+    mv "$dir/nodes.new" "$dir/nodes"
+    printf 'ok\n'
+    ;;
+  rename|move|arrange|ungroup) printf 'ok\n' ;;
   *) echo "unknown verb $verb" >&2; exit 1 ;;
 esac
 SH
@@ -391,10 +396,10 @@ test_close_targets_only_the_recorded_node() {
   assert_absent "$STUB/calls" "close called the shim for a task with no canvas node"
   out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" close a 2>&1) || fail "close failed: $out"
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    [ -s "$STUB/calls" ] && break
+    grep -q '^close ' "$STUB/calls" 2>/dev/null && break
     sleep 0.2
   done
-  assert_equals "close --node term-stub-9" "$(calls)" "close request"
+  assert_equals "close --node term-stub-9" "$(calls | grep '^close ')" "close request"
   pass "close: asks nodeterm to close only the node the task record names"
 }
 
@@ -413,12 +418,57 @@ test_cleanup_closes_the_spawned_view() {
   : > "$STUB/calls"
   out=$(in_home "$ROOT/bin/fm-teardown.sh" "$TASK" 2>&1) || fail "teardown failed: $out"
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    [ -s "$STUB/calls" ] && break
+    grep -q '^close ' "$STUB/calls" 2>/dev/null && break
     sleep 0.2
   done
-  assert_equals "close --node term-stub-1" "$(calls)" "cleanup close request"
+  assert_equals "close --node term-stub-1" "$(calls | grep '^close ')" "cleanup close request"
   assert_absent "$HOME_DIR/state/$TASK.meta" "cleanup left the task record behind"
   pass "cleanup: tearing down a task asks nodeterm to close the view its spawn opened"
+}
+
+# canvas_cleanup_case <name> <extra node lines>: task a sits in recorded frame
+# group-stub-1; the extra lines are other nodes the canvas lists.
+canvas_cleanup_case() {
+  make_case "$1" on
+  write_task_meta a canvas_node=term-stub-1
+  printf 'group-stub-1 [group] frame\nterm-stub-1 [terminal] a @ 0,0 10x10 in group-stub-1\n%s' "$2" > "$STUB/nodes"
+  printf 'group-stub-1\tbatch\n' > "$HOME_DIR/state/.nodeterm-canvas-groups"
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" close a >/dev/null 2>&1 || fail "close failed"
+  sleep 1.5
+}
+
+test_close_removes_an_emptied_frame() {
+  canvas_cleanup_case empty ''
+  assert_contains "$(calls)" "ungroup --group group-stub-1" "empty frame was not removed"
+  assert_equals "" "$(cat "$HOME_DIR/state/.nodeterm-canvas-groups")" "removed frame still recorded"
+  pass "close: the last node leaving a recorded frame removes the frame"
+}
+
+test_close_keeps_a_frame_with_other_children() {
+  canvas_cleanup_case kept $'term-other [terminal] b @ 0,0 10x10 in group-stub-1\n'
+  assert_contains "$(calls)" "close --node term-stub-1" "node was not closed"
+  case "$(calls)" in *ungroup*) fail "a frame with a remaining child was removed" ;; esac
+  pass "close: a frame that still holds a node is kept"
+}
+
+test_close_ignores_unrecorded_frames() {
+  canvas_cleanup_case foreign ''
+  rm -f "$STUB/calls"
+  : > "$HOME_DIR/state/.nodeterm-canvas-groups"
+  printf 'group-stub-1 [group] frame\nterm-stub-1 [terminal] a @ 0,0 10x10 in group-stub-1\n' > "$STUB/nodes"
+  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" close a >/dev/null 2>&1 || fail "close failed"
+  sleep 1.5
+  case "$(calls)" in *ungroup*) fail "a frame this home did not record was removed" ;; esac
+  pass "close: a frame this home did not record is never removed"
+}
+
+test_close_survives_a_failing_shim() {
+  local out
+  make_case failing on
+  write_task_meta a canvas_node=term-stub-1
+  : > "$STUB/down"
+  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" close a 2>&1) || fail "close failed with a down shim: $out"
+  pass "close: a failing shim never fails cleanup"
 }
 
 fm_test_run \
@@ -436,4 +486,8 @@ fm_test_run \
   test_spawn_records_the_canvas_group \
   test_spawn_canvas_group_off_and_refusals \
   test_close_targets_only_the_recorded_node \
-  test_cleanup_closes_the_spawned_view
+  test_cleanup_closes_the_spawned_view \
+  test_close_removes_an_emptied_frame \
+  test_close_keeps_a_frame_with_other_children \
+  test_close_ignores_unrecorded_frames \
+  test_close_survives_a_failing_shim

@@ -736,6 +736,7 @@ A ship or scout spawned with `bin/fm-spawn.sh --canvas-group "<label>"`, which a
 Every view with the same label shares that frame, different labels get different frames, and labeled views are never gathered into the default frame.
 A recorded frame the canvas no longer lists is recreated from the views still open, and spawns without a label keep the default frame behavior unchanged.
 Cleanup asks nodeterm to close only the node the task's own record names, so nodeterm's confirmation dialog appears; nodes this home did not open are never moved, grouped, or closed.
+When that close leaves a frame this home created with no node inside it, cleanup also removes the empty frame; a frame that still holds any node, or that this home did not create, is left alone.
 The flag is best-effort: a missing or unreachable nodeterm shim, a refusal, or another backend prints one note line and the spawn continues unchanged.
 A shim call that gets no reply within its bound may still take effect, so its note says the node may still appear on the canvas and names the call's request id.
 With the file absent, spawn and cleanup never contact nodeterm, and a `--canvas-group` label is only recorded.
