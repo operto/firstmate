@@ -14,6 +14,7 @@ PR source: only PRs posted in Slack #pr-review-request (C0A020XNR1Q).
 Reviewing:
 
 - Review each open, in-scope PR from the channel once, using Matt Pocock's code-review skill from the mattpocock-skills plugin.
+- Skip a channel PR that already has 3 or more distinct reviewers or commenters other than its author and <YOUR_GH_USER>: it has enough input, so post no review and do not watch it.
 - Verdict is binary: Approve (non-blocking notes go in the approval body) or Request changes.
   Never a plain comment.
 - Scope rule: request changes only for a defect the PR introduces, a failure of its stated goal, or a failing check.

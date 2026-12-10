@@ -7,7 +7,7 @@ The seeded home's `data/charter.md` wraps the template text in the standard seco
 
 | Template | Second mate | Placeholders |
 | --- | --- | --- |
-| [`pr-reviewer.md`](examples/secondmate-charters/pr-reviewer.md) | Reviews the operto pull requests posted in Slack #pr-review-request and posts binary verdicts as you | `<YOUR_GH_USER>` |
+| [`pr-reviewer.md`](examples/secondmate-charters/pr-reviewer.md) | Reviews the operto pull requests posted in Slack #pr-review-request and posts binary verdicts as you, skipping PRs that already have 3 or more other reviewers or commenters | `<YOUR_GH_USER>` |
 
 ## PR-reviewer second mate
 
