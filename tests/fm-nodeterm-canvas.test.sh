@@ -414,18 +414,18 @@ SH
   cat "$dir/agent-env" 2>/dev/null || true
 }
 
-test_worker_never_inherits_the_supervisor_node_id() {
+test_worker_takes_its_own_node_id_only_with_canvas_views_on() {
   local out
   make_case inherit-off off
   make_spawnable
   out=$(spawn_task) || fail "spawn failed with the setting off: $out"
-  assert_equals "node=unset agent=unset" "$(run_staged_launch)" "worker identity with the setting off"
+  assert_equals "node=term-supervisor agent=claude" "$(run_staged_launch)" "worker identity with the setting off"
 
   make_case inherit-on on
   make_spawnable
   out=$(spawn_task) || fail "spawn failed with the setting on: $out"
   assert_equals "node=term-stub-1 agent=claude" "$(run_staged_launch)" "worker identity with the setting on"
-  pass "worker launch: never inherits the supervisor's node id, and reports as its own view's node when one is recorded"
+  pass "worker launch: leaves the inherited identity alone with the setting off, and reports as its own view's node with it on"
 }
 
 test_unreachable_shim_leaves_the_spawn_unchanged() {
@@ -720,7 +720,7 @@ fm_test_run \
   test_sync_retitles_on_a_state_change \
   test_open_skips_a_missing_assign_silently \
   test_card_moves_only_the_recorded_node_and_notes_a_missing_column \
-  test_worker_never_inherits_the_supervisor_node_id \
+  test_worker_takes_its_own_node_id_only_with_canvas_views_on \
   test_unreachable_shim_leaves_the_spawn_unchanged \
   test_timed_out_open_names_its_request_id \
   test_missing_shim_is_a_noop \
