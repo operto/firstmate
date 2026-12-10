@@ -1527,6 +1527,7 @@ The main first mate routes by reading those scopes with judgment; the project li
 
 Use `fm-home-seed.sh <id> - {<project>...|--no-projects}` to lease a fresh local firstmate worktree for the secondmate home.
 For remote provisioning, including supplied project origins, follow [Remote second mates](remote-secondmates.md#provision-a-route).
+To stand up a second mate from a shared, ready-made charter, such as the PR reviewer, follow [Second mate charter templates](secondmate-charter-templates.md).
 
 Use the deliberate `--no-projects` signal only for a firstmate-repo domain that needs no separate project clones.
 It cannot be combined with a project list, and omitting both still fails loudly.

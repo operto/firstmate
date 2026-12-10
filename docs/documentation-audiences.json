@@ -398,6 +398,10 @@
       "audience": "operator-example"
     },
     {
+      "path": "docs/examples/secondmate-charters/pr-reviewer.md",
+      "audience": "operator-example"
+    },
+    {
       "path": "docs/examples/usage-warner",
       "audience": "operator-example"
     },
@@ -471,6 +475,10 @@
     },
     {
       "path": "docs/remote-secondmates.md",
+      "audience": "operator-current"
+    },
+    {
+      "path": "docs/secondmate-charter-templates.md",
       "audience": "operator-current"
     },
     {
