@@ -1,0 +1,37 @@
+
+### fresh lab home config/ as minted by bin/fm-lab-home.sh (new team member, no park flag):
+(end)
+
+### home=fresh config: 
+$ bin/fm-park.sh tick   (idle ship lane, green MR awaiting review)
+tick#1 output: <empty>
+tick#2 output: parked lane: PR https://gitlab.example.com/team/sub/repo/-/merge_requests/7 clean at b46547084574; agent stopped
+forge reads (glab.log lines): 8
+lifecycle calls (control.log): lane exit
+park record state/lane.review-park: PRESENT
+last status line: paused [at=1796938813]: parked on review: PR https://gitlab.example.com/team/sub/repo/-/merge_requests/7 clean at b46547084574; agent stopped, relaunches on review activity
+
+### home=optout config: park-on-review-off 
+$ bin/fm-park.sh tick   (idle ship lane, green MR awaiting review)
+tick#1 output: <empty>
+forge reads (glab.log lines): 0
+lifecycle calls (control.log): none
+park record state/lane.review-park: absent
+last status line: done [at=1]: PR https://gitlab.example.com/team/sub/repo/-/merge_requests/7 checks green
+
+### home=legacy config: park-on-review 
+$ bin/fm-park.sh tick   (idle ship lane, green MR awaiting review)
+tick#1 output: <empty>
+tick#2 output: parked lane: PR https://gitlab.example.com/team/sub/repo/-/merge_requests/7 clean at c19155efc628; agent stopped
+forge reads (glab.log lines): 8
+lifecycle calls (control.log): lane exit
+park record state/lane.review-park: PRESENT
+last status line: paused [at=1796938817]: parked on review: PR https://gitlab.example.com/team/sub/repo/-/merge_requests/7 clean at c19155efc628; agent stopped, relaunches on review activity
+
+### home=both config: park-on-review park-on-review-off 
+$ bin/fm-park.sh tick   (idle ship lane, green MR awaiting review)
+tick#1 output: <empty>
+forge reads (glab.log lines): 0
+lifecycle calls (control.log): none
+park record state/lane.review-park: absent
+last status line: done [at=1]: PR https://gitlab.example.com/team/sub/repo/-/merge_requests/7 checks green
