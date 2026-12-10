@@ -97,9 +97,10 @@
 # after the merge outcome is recorded, also when bin/fm-pr-merge.sh recorded it
 # first, which makes the watcher the one owner of a merged lane's teardown.
 #
-# tick is what bin/fm-watch.sh runs every check interval. With
-# neither config/auto-land nor config/park-on-review, and no park record, it exits
-# after those file tests. Otherwise, holding state/.review-park-tick.lock (a
+# tick is what bin/fm-watch.sh runs every check interval. Park on review is on
+# by default (fm_park_on_review_enabled in bin/fm-pr-lib.sh): config/park-on-review-off
+# opts out, and a legacy config/park-on-review file means on. With park on review
+# off, no config/auto-land, and no park record, it exits after those file tests. Otherwise, holding state/.review-park-tick.lock (a
 # held lock exits silently):
 #   - pending merged-lane cleanup requests (state/<id>.review-park-land) are
 #     retried when the lane lock is free; outcome reports survive task teardown;
@@ -107,10 +108,10 @@
 #     collected with this tick's close lines;
 #   - each parked lane gets one forge read; a trigger relaunches it, a merge is
 #     left to the merge poll, and a close without merge is reported once;
-#   - with config/auto-land or config/park-on-review, each other idle ship lane
+#   - with config/auto-land or park on review on, each other idle ship lane
 #     with pr= and an armed merge poll gets one forge read:
 #     a close without merge is reported once (marker
-#     state/.review-park-closed-<id>), and with config/park-on-review a clean
+#     state/.review-park-closed-<id>), and with park on review on a clean
 #     gate parks it.
 # Relaunch triggers on a parked lane: the head moved, checks failing, changes
 # requested, a merge conflict, any unresolved review thread, or any new
@@ -832,7 +833,7 @@ watch_unparked() {  # <id>
   snap=$(snapshot "$pr") || return 0
   state=$(printf '%s' "$snap" | jq -r .state)
   [ "$state" != closed ] || { closed_once "$id" "$pr"; return 0; }
-  [ "$state" = open ] && [ -e "$CONFIG/park-on-review" ] || return 0
+  [ "$state" = open ] && fm_park_on_review_enabled "$CONFIG" || return 0
   ! lane_busy "$id" || return 0
   local idle_secs
   idle_secs=$(step_secs "$READ_SECS") || return 0
@@ -890,7 +891,7 @@ cmd_tick() {
   local rec id meta any=0
   local -a parked=() unparked=()
   for rec in "$STATE"/*.review-park "$STATE"/*.review-park-land "$STATE"/.review-park-report-*; do [ -e "$rec" ] && any=1 && break; done
-  [ "$any" = 1 ] || [ -e "$CONFIG/park-on-review" ] || [ -e "$CONFIG/auto-land" ] || return 0
+  [ "$any" = 1 ] || fm_park_on_review_enabled "$CONFIG" || [ -e "$CONFIG/auto-land" ] || return 0
   command -v jq >/dev/null 2>&1 || return 0
   lock_try "$STATE/.review-park-tick.lock" || return 0
   DEADLINE=$(( $(date +%s) + TICK_SECS ))
@@ -918,7 +919,7 @@ cmd_tick() {
   DEADLINE=$(( $(date +%s) + (TICK_SECS + 1) / 2 ))
   lines+=$(visit_lanes "$STATE/.review-park-tick-next" watch_parked ${parked[@]+"${parked[@]}"})$'\n' || true
   DEADLINE=$full_deadline
-  if [ -e "$CONFIG/park-on-review" ] || [ -e "$CONFIG/auto-land" ]; then
+  if fm_park_on_review_enabled "$CONFIG" || [ -e "$CONFIG/auto-land" ]; then
     for meta in "$STATE"/*.meta; do
       [ -e "$meta" ] || continue
       id=$(basename "$meta" .meta)

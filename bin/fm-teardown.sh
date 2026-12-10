@@ -49,8 +49,8 @@
 # refresh_remote_refs has updated those refs from each remote when the local ones
 # do not show the work, OR - for a
 # normal ship task whose commits are not so reachable - when its PR is merged and
-# the forge (GitHub, Forgejo, or - only when config/park-on-review or
-# config/auto-land opts this home in - a GitLab merge request) reports a PR head
+# the forge (GitHub, Forgejo, or - only when park on review is on, the default
+# unless config/park-on-review-off, or config/auto-land is present - a GitLab merge request) reports a PR head
 # that contains the current local work, or its content is
 # already present in the up-to-date default branch. This recognizes the common
 # squash-merge-then-delete-branch flow, where the branch's own commits live nowhere
@@ -1746,11 +1746,12 @@ EOF
 # non-zero when the PR is not merged, the current work is not contained in the
 # PR head, no PR is found, or any forge read error occurs - the caller then
 # falls back to the content check.
-# The GitLab merged-MR read is opt-in with the park-on-review flags
-# (bin/fm-park.sh, docs/configuration.md "Park on review"); without either a
-# GitLab MR goes through the GitHub read like any other target.
+# The GitLab merged-MR read follows the park-on-review settings (bin/fm-park.sh,
+# docs/configuration.md "Park on review"): on while park on review is on, the
+# default, or config/auto-land is present; with park on review off and no
+# auto-land a GitLab MR goes through the GitHub read like any other target.
 gitlab_mr_landing_opted_in() {
-  [ -e "$CONFIG/park-on-review" ] || [ -e "$CONFIG/auto-land" ]
+  fm_park_on_review_enabled "$CONFIG" || [ -e "$CONFIG/auto-land" ]
 }
 
 pr_is_merged() {

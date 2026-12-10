@@ -996,9 +996,14 @@ test_closed_pr_is_reported_once() {
   [ -z "$out" ] || fail "closed: reported twice: $out"
   [ ! -e "$w/control.log" ] || fail "closed: a lifecycle call was made"
 
-  w=$(make_world closed-default-off "$GL_URL"); gl_fixture "$w" state=closed
+  w=$(make_world closed-opted-out "$GL_URL"); gl_fixture "$w" state=closed
+  : > "$w/config/park-on-review-off"
   out=$(run_park "$w" tick 2>&1)
-  [ -z "$out" ] && [ ! -e "$w/glab.log" ] || fail "closed-default-off: tick acted without opt-in: $out"
+  [ -z "$out" ] && [ ! -e "$w/glab.log" ] || fail "closed-opted-out: tick acted with park on review off and no auto-land: $out"
+
+  w=$(make_world closed-default-on "$GL_URL"); gl_fixture "$w" state=closed
+  out=$(run_park "$w" tick 2>&1)
+  [ "$out" = "closed lane: PR $GL_URL was closed without merging; the lane needs a decision" ] || fail "closed-default-on: $out"
 
   w=$(make_world closed-unparked "$GL_URL"); gl_fixture "$w" state=closed
   : > "$w/config/auto-land"
@@ -1012,26 +1017,40 @@ test_closed_pr_is_reported_once() {
   [ "$out" = "closed lane: PR $GL_URL was closed without merging; the lane needs a decision" ] || fail "closed-busy: $out"
   [ ! -e "$w/state/lane.review-park" ] && [ ! -e "$w/control.log" ] && [ ! -e "$w/teardown.log" ] \
     || fail "closed-busy: lifecycle action occurred"
-  pass "closed-without-merge reporting for unparked lanes requires a feature flag and does not require an idle worker"
+  pass "closed-without-merge reporting for unparked lanes follows the park settings and does not require an idle worker"
 }
 
-test_tick_parks_clean_idle_lanes_only_when_opted_in() {
+test_tick_parks_clean_idle_lanes_by_default_unless_opted_out() {
   local w out
   w=$(make_world auto-park "$GL_URL"); gl_fixture "$w"
+  : > "$w/config/park-on-review-off"
   out=$(run_park "$w" tick 2>&1)
-  [ -z "$out" ] && [ ! -e "$w/control.log" ] || fail "auto-park: tick parked without config/park-on-review: $out"
-  : > "$w/config/auto-land"; rm -f "$w/glab.log"
+  [ -z "$out" ] && [ ! -e "$w/control.log" ] && [ ! -e "$w/glab.log" ] \
+    || fail "auto-park: tick acted with config/park-on-review-off: $out"
+  : > "$w/config/auto-land"
   out=$(run_park "$w" tick 2>&1)
-  [ -z "$out" ] || fail "auto-park: unexpected output while auto-land is enabled: $out"
-  : > "$w/config/park-on-review"
+  [ -z "$out" ] && [ ! -e "$w/control.log" ] || fail "auto-park: parked under auto-land with park on review off: $out"
+  rm -f "$w/config/park-on-review-off" "$w/config/auto-land"
   gl_fixture "$w" pstatus=running
   out=$(run_park "$w" tick 2>&1)
   [ -z "$out" ] && [ ! -e "$w/control.log" ] || fail "auto-park: parked an unclean lane: $out"
   gl_fixture "$w"
   out=$(tick_and_report "$w" auto-park)
-  case "$out" in "parked lane: PR $GL_URL clean at "*) ;; *) fail "auto-park: tick output $out" ;; esac
-  [ -e "$w/state/lane.review-park" ] || fail "auto-park: no record"
-  pass "tick parks nothing without opt-in, reads nothing when opted out of cleanup too, never parks an unclean lane, and parks a clean idle one under config/park-on-review"
+  case "$out" in "parked lane: PR $GL_URL clean at "*) ;; *) fail "auto-park: default tick output $out" ;; esac
+  [ -e "$w/state/lane.review-park" ] || fail "auto-park: no record with no park setting"
+
+  w=$(make_world legacy-park "$GL_URL"); gl_fixture "$w"
+  : > "$w/config/park-on-review"
+  out=$(tick_and_report "$w" legacy-park)
+  case "$out" in "parked lane: PR $GL_URL clean at "*) ;; *) fail "legacy-park: tick output $out" ;; esac
+  [ -e "$w/state/lane.review-park" ] || fail "legacy-park: no record under config/park-on-review"
+
+  w=$(make_world legacy-off "$GL_URL"); gl_fixture "$w"
+  : > "$w/config/park-on-review"; : > "$w/config/park-on-review-off"
+  out=$(run_park "$w" tick 2>&1)
+  [ -z "$out" ] && [ ! -e "$w/control.log" ] && [ ! -e "$w/state/lane.review-park" ] \
+    || fail "legacy-off: config/park-on-review-off did not win over config/park-on-review: $out"
+  pass "tick parks a clean idle lane by default and under legacy config/park-on-review, never parks an unclean lane, and parks nothing under config/park-on-review-off"
 }
 
 test_land_requires_opt_in_but_always_cleans_parked() {
@@ -1313,7 +1332,7 @@ fm_test_run \
   test_quiet_parked_lane_and_approval_do_not_relaunch \
   test_failed_relaunch_keeps_record_and_stops_retrying \
   test_closed_pr_is_reported_once \
-  test_tick_parks_clean_idle_lanes_only_when_opted_in \
+  test_tick_parks_clean_idle_lanes_by_default_unless_opted_out \
   test_land_requires_opt_in_but_always_cleans_parked \
   test_land_queue_fails_when_cleanup_request_cannot_be_written \
   test_land_report_keeps_lost_pool_slot_details \
