@@ -1,0 +1,21 @@
+$ FM_SECONDMATE_CHARTER="$(sed 's/<YOUR_GH_USER>/octo-tester/g' docs/examples/secondmate-charters/pr-reviewer.md)" FM_SECONDMATE_SCOPE=... bin/fm-home-seed.sh pr-reviewer /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab-sm.PC9gqP --no-projects
+Note: switching to 'b99b09e28335e3b8aa57f7aa22e85815cb1253a2'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+scaffolded: /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab.n2MZhG/data/pr-reviewer/brief.md (secondmate charter)
+home=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab-sm.PC9gqP
+exit=0
