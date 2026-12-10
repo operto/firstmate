@@ -5421,6 +5421,27 @@ SH
   pass "registered generations survive template updates and relaunch metadata without executing sidecar code or trusting forged bytes"
 }
 
+test_registered_poll_survives_canvas_title_update() {
+  local dir state rc
+  dir=$(make_case registered-poll-canvas-title)
+  state="$dir/home/state"
+  write_poll_meta "$state" task-a https://github.com/o/r/pull/1
+  seed_canonical_poll "$dir" task-a https://github.com/o/r/pull/1
+  printf 'canvas_label=task-a\ncanvas_title=working: task-a\n' >> "$state/task-a.meta"
+  fm_pr_poll_snapshot_capture "$state" task-a "$POLL" \
+    || fail "a canvas title update after the PR was registered invalidated the poll"
+  add_stop_custom_check "$dir"
+  rc=0
+  FM_TEST_GH_LOG="$dir/gh.log" FM_TEST_GH_STATE=OPEN \
+    run_watcher_bounded "$dir/home" "$dir/fakebin" > "$dir/watch.out" 2> "$dir/watch.err" || rc=$?
+  [ "$rc" -eq 0 ] || fail "canvas-title watcher failed: $(cat "$dir/watch.err")"
+  ! grep -F 'rejected unauthenticated state checks' "$dir/watch.out" >/dev/null \
+    || fail "canvas title update revoked the PR poll: $(cat "$dir/watch.out")"
+  fm_pr_poll_snapshot_matches "$state" task-a "$POLL" \
+    || fail "canvas title update disarmed the registered poll"
+  pass "a canvas title or label update after PR registration keeps the merge watch valid"
+}
+
 test_device_renumbered_poll_stays_armed() {
   local dir state out rc original
   dir=$(make_case device-renumber-merged)
@@ -5788,6 +5809,7 @@ test_concurrent_watcher_sees_only_complete_publication
 test_poll_publication_refuses_unsafe_destinations
 test_live_artifact_single_link_and_privacy_validation
 test_registered_poll_survives_template_update_and_relaunch
+test_registered_poll_survives_canvas_title_update
 test_device_renumbered_poll_stays_armed
 test_device_rerecord_refuses_tampered_artifacts
 test_device_rerecord_serializes_direct_rearm
