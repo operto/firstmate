@@ -1,0 +1,17 @@
+=== scenario: live-3-done-with-pr-url-surfaces-not-nudged
+--- status log written by the worker:
+done: PR https://github.com/o/r/pull/7 opened
+--- watcher after 20s: exited
+--- watcher stdout (wake surfaced to firstmate):
+signal: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.lKbJ4L/state/livenudge.status
+--- wake queue:
+1796859881	1	signal	livenudge.status	signal: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.lKbJ4L/state/livenudge.status
+1796859881	2	signal	livenudge.status	signal: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.lKbJ4L/state/livenudge.status
+--- triage log (nudge lines):
+--- idle-nudged marker:
+(none)
+worktree HEAD: ed3566a71259f54e0934239e3676c05dbc80d50f
+--- steering inbox records:
+--- worker pane (real tmux) capture:
+--- gh-axi calls:
+(none)

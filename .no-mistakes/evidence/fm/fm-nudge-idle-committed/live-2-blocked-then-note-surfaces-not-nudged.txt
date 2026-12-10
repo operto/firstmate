@@ -1,0 +1,18 @@
+=== scenario: live-2-blocked-then-note-surfaces-not-nudged
+--- status log written by the worker:
+blocked: need staging credential
+note: committed the fix
+--- watcher after 20s: exited
+--- watcher stdout (wake surfaced to firstmate):
+signal: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.83C8EU/state/livenudge.status
+--- wake queue:
+1796859873	1	signal	livenudge.status	signal: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.83C8EU/state/livenudge.status
+1796859873	2	signal	livenudge.status	signal: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.83C8EU/state/livenudge.status
+--- triage log (nudge lines):
+--- idle-nudged marker:
+(none)
+worktree HEAD: bceb3c88a7ee956162aa254c356fc918925badd9
+--- steering inbox records:
+--- worker pane (real tmux) capture:
+--- gh-axi calls:
+(none)

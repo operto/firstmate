@@ -1,0 +1,10 @@
+1..8
+ok - an idle committed ship with no PR is nudged once per HEAD commit, and again only after a new commit
+ok - a direct-PR nudge asks to push and open the PR, and no nudge text starts with a typed-plane prefix
+ok - a branch with a PR on the forge, a recorded PR, a done: PR URL, or an unanswered forge read is not nudged
+ok - a worker that is blocked, paused, awaiting a decision, failed, or validating is not nudged
+ok - a branch with no commits beyond its base, or no resolvable base, is not nudged
+ok - scouts, secondmates, local-only or unmoded ships, and an unreadable captain-hold answer are not nudged
+ok - the watcher answers an idle committed ship's done: with one nudge and no wake, then surfaces the same stall
+ok - the watcher nudges an idle committed ship's quiet pane once instead of waking, then surfaces it at the same commit
+FM_TEST_COMPLETE

@@ -1,0 +1,30 @@
+=== scenario: live-1-done-ready-for-no-mistakes-nudged
+--- status log written by the worker:
+done: implemented the fix, ready for no-mistakes
+--- watcher after 20s: exited
+--- watcher stdout (wake surfaced to firstmate):
+stale: fm-live:fm-livenudge
+--- wake queue:
+1796859862	1	stale	fm-live:fm-livenudge	stale: fm-live:fm-livenudge
+--- triage log (nudge lines):
+[2026-12-09T16:44:18-0700] idle ship nudged to deliver (head 2819ed239d59df7c306ee75972fc032d625b4579, mode no-mistakes): livenudge
+[2026-12-09T16:44:18-0700] absorbed signal: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.I2B8Qf/state/livenudge.status (idle ship nudged to deliver)
+--- idle-nudged marker:
+2819ed239d59df7c306ee75972fc032d625b4579
+worktree HEAD: 2819ed239d59df7c306ee75972fc032d625b4579
+--- steering inbox records:
+[$LAB/state/livenudge.inbox/001.msg]
+schema=fm-task-inbox.v1
+at=2026-12-09T23:44:16Z
+body-terminator=1
+--
+Firstmate supervision: your task branch fm/livenudge has commits beyond its base but no PR, and you have stopped.
+If the implementation is complete, run /no-mistakes from your worktree now to validate it and open the PR, as your instructions' Definition of done describes, then report the PR URL in your done: status line.
+If the work is not complete, continue it.
+If you are waiting on something, record that with a paused: or blocked: status line instead.
+
+--- worker pane (real tmux) capture:
+: Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in your 'livenudge.inbox' steering inbox, read and act on each in numeric order, then mv each into its handled/.
+: Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in your 'livenudge.inbox' steering inbox, read and act on each in numeric order, then mv each into its handled/.
+--- gh-axi calls:
+gh-axi pr list --state all --head fm/livenudge --limit 1
