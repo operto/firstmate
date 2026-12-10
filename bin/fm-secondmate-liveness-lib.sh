@@ -396,16 +396,18 @@ fm_secondmate_liveness_relaunch() {  # <meta> <id> [timeout-secs]
 # Replaces a live but stalled local secondmate in place through
 # `bin/fm-control.sh <id> relaunch` (FM_SECONDMATE_CONTROL_BIN overrides the
 # executable for tests), which stops the agent it finds, launches the
-# replacement into the same endpoint, and verifies it alive within its own
-# bounded waits. The per-home relaunch lock wait is bounded like
-# fm_secondmate_liveness_relaunch's, and the attempt and its outcome are
+# replacement into the same endpoint, and verifies it alive. The per-home
+# relaunch lock wait is bounded like fm_secondmate_liveness_relaunch's, and
+# the whole control run is bounded by lock-wait-secs plus fm-control's own
+# settle, exit, and launch waits, so a hung spawn, git, or backend call is
+# stopped rather than holding the watcher; the attempt and its outcome are
 # ledgered the same way. Returns 0 relaunched; 1 the control relaunch failed
-# (combined output in FM_SM_LIVE_OUT); 2 the lock wait expired; 3 the ledger
+# or timed out (combined output in FM_SM_LIVE_OUT); 2 the lock wait expired; 3 the ledger
 # could not be read or appended. On 2 and 3 nothing was stopped, launched, or
 # ledgered and FM_SM_LIVE_REASON says why. Caller holds the per-mate liveness
 # lock and owns reporting.
 fm_secondmate_liveness_control_relaunch() {  # <id> [lock-wait-secs]
-  local id=$1 wait_seconds=${2:-600} relaunch_lock rc=0
+  local id=$1 wait_seconds=${2:-600} relaunch_lock run_bound rc=0
   FM_SM_LIVE_OUT='' FM_SM_LIVE_REASON=''
   if ! fm_secondmate_liveness_recent_attempts "$id" 0 >/dev/null; then
     FM_SM_LIVE_REASON="relaunch ledger $STATE/.secondmate-relaunch-$id is unreadable"
@@ -422,8 +424,14 @@ fm_secondmate_liveness_control_relaunch() {  # <id> [lock-wait-secs]
     FM_SM_LIVE_REASON="relaunch ledger $STATE/.secondmate-relaunch-$id is unwritable"
     return 3
   fi
-  FM_SM_LIVE_OUT=$(FM_SPAWN_NO_GUARD=1 FM_HOME="${FM_HOME:-}" \
+  run_bound=$(awk -v w="$wait_seconds" -v s="${FM_CONTROL_SETTLE_WAIT:-5}" -v e="${FM_CONTROL_EXIT_WAIT:-30}" \
+    -v l="${FM_CONTROL_LAUNCH_WAIT:-90}" 'BEGIN { t = w + s + e + l; printf "%d", (t == int(t)) ? t : int(t) + 1 }')
+  FM_SM_LIVE_OUT=$(FM_SPAWN_NO_GUARD=1 FM_HOME="${FM_HOME:-}" fm_run_timed "$run_bound" \
     "${FM_SECONDMATE_CONTROL_BIN:-$FM_ROOT/bin/fm-control.sh}" "$id" relaunch 2>&1 < /dev/null) || rc=$?
+  case "$rc" in
+    124|137) FM_SM_LIVE_OUT="bin/fm-control.sh $id relaunch did not finish within ${run_bound}s and was stopped
+$FM_SM_LIVE_OUT" ;;
+  esac
   if [ "$rc" -eq 0 ]; then
     fm_secondmate_liveness_ledger_add "$id" relaunched || true
   else

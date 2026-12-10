@@ -1391,6 +1391,7 @@ setup_stall_case() {  # <name> -> echoes case dir
   cat > "$dir/fake-control.sh" <<'SH'
 #!/usr/bin/env bash
 printf '%s home=%s\n' "$*" "${FM_HOME:-}" >> "$FM_FAKE_CONTROL_LOG"
+[ -z "${FM_FAKE_CONTROL_HANG:-}" ] || sleep "$FM_FAKE_CONTROL_HANG"
 [ "${FM_FAKE_CONTROL_RC:-0}" = 0 ] || { echo "error: replacement did not come up"; exit "$FM_FAKE_CONTROL_RC"; }
 echo "relaunched $1"
 SH
@@ -1539,6 +1540,28 @@ test_failed_stall_relaunch_surfaces_once() {
   pass "watcher: a failed stall relaunch surfaces exactly once"
 }
 
+test_hung_stall_relaunch_is_bounded() {
+  local dir state rec start elapsed
+  local -a env=(FM_FAKE_CONTROL_HANG=30 FM_SECONDMATE_LIVENESS_TIMEOUT=1
+    FM_CONTROL_SETTLE_WAIT=0 FM_CONTROL_EXIT_WAIT=0 FM_CONTROL_LAUNCH_WAIT=1)
+  dir=$(setup_stall_case stall-hung)
+  state="$dir/state"
+  rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "please continue")
+  age_path "$rec"
+  stall_to_threshold "$dir" "${env[@]}"
+  start=$(date +%s)
+  stall_check_once "$dir" "${env[@]}"
+  elapsed=$(( $(date +%s) - start ))
+  [ "$elapsed" -lt 15 ] || fail "a hung control relaunch held the watcher for ${elapsed}s"
+  [ "$(grep -c . "$dir/control.log")" = 1 ] || fail "the hung relaunch was not attempted exactly once"
+  grep -qF 'check: secondmate t1 auto-relaunch failed after an unacknowledged steering-inbox message 001.msg' "$state/.wake-queue" \
+    || fail "a hung stall relaunch did not surface as failed:"$'\n'"$(cat "$state/.wake-queue" 2>/dev/null)"
+  grep -qF 'did not finish within 2s' "$state/.wake-queue" || fail "the failure wake did not name the timeout"
+  [ "$(cut -f2 "$state/.secondmate-relaunch-t1" | tr '\n' ' ')" = "attempt failed " ] \
+    || fail "the hung relaunch was not ledgered failed:"$'\n'"$(cat "$state/.secondmate-relaunch-t1" 2>/dev/null)"
+  pass "watcher: a hung stall relaunch is stopped at its bound and surfaces as failed"
+}
+
 test_write_is_durable_and_exact
 test_doorbell_is_a_shell_noop
 test_doorbell_rejects_terminal_controls
@@ -1595,3 +1618,4 @@ test_idle_secondmate_with_settled_inbox_is_left_alone
 test_changing_secondmate_pane_keeps_ordinary_escalation
 test_repeatedly_stalling_secondmate_escalates
 test_failed_stall_relaunch_surfaces_once
+test_hung_stall_relaunch_is_bounded
