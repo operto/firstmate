@@ -69,6 +69,14 @@
 # close reads canvas_node= from the task record and asks the shim, in a
 # detached background process, to close exactly that node, because the desktop
 # app asks the user to confirm and teardown must not wait on that dialog.
+# Around that close the same background process reads the node's frame
+# (`list --geometry on` rows end in "in <frame>"); once the close is done, it
+# removes that frame with `ungroup --group <frame>` only when this home
+# recorded the frame (state/.nodeterm-canvas-group or -groups) and a fresh list
+# shows no node left inside it, under the grouping lock. When the list does not
+# place the node in a frame (closed by hand, or no reply), it checks the frame
+# this home recorded for the task's canvas_group= (or the default frame)
+# instead. Any failure along the way is silent and leaves the frame in place.
 #
 # view runs inside the canvas node. It builds a private tmux session that
 # links only the task's window, then attaches to it read/write with
@@ -199,6 +207,42 @@ shim_fail_note() {
   else
     shim_note "$4"
   fi
+}
+
+# list_parents <list-output>: "<id> <frame>" for every row `list --geometry on`
+# shows inside a frame.
+list_parents() {
+  printf '%s\n' "$1" | awk '
+    match($0, / @ [^ ]+ [^ ]+ in [A-Za-z0-9._:-]+( collapsed)?$/) {
+      s = substr($0, RSTART, RLENGTH)
+      sub(/^ @ [^ ]+ [^ ]+ in /, "", s)
+      sub(/ collapsed$/, "", s)
+      print $1, s
+    }'
+}
+
+# own_frame <frame>: whether this home recorded <frame> as one it created.
+own_frame() {
+  local default=''
+  [ ! -r "$CANVAS_GROUP_FILE" ] || read -r default < "$CANVAS_GROUP_FILE" || true
+  [ "$default" = "$1" ] && return 0
+  [ -r "$CANVAS_GROUPS_FILE" ] || return 1
+  awk -F '\t' -v f="$1" '$1 == f { found = 1 } END { exit !found }' "$CANVAS_GROUPS_FILE"
+}
+
+# remove_frame_if_empty <frame>: ungroup a frame this home created once no node
+# is left inside it. Called with SHIM set, from the background close.
+remove_frame_if_empty() {
+  local frame=$1
+  own_frame "$frame" || return 0
+  # shellcheck source=bin/fm-wake-lib.sh
+  declare -F fm_lock_acquire_wait_max >/dev/null || . "$SCRIPT_DIR/fm-wake-lib.sh" || return 0
+  fm_lock_acquire_wait_max "$CANVAS_LOCK" "$CALL_TIMEOUT" || return 0
+  shim list --geometry on \
+    && printf '%s\n' "$SHIM_OUT" | awk 'NF { print $1 }' | grep -Fqx -- "$frame" \
+    && ! list_parents "$SHIM_OUT" | awk '{ print $2 }' | grep -Fqx -- "$frame" \
+    && shim ungroup --group "$frame"
+  fm_lock_release "$CANVAS_LOCK"
 }
 
 squote() {
@@ -389,11 +433,12 @@ cmd_open() {
 }
 
 cmd_close() {
-  local task=$1 meta node
+  local task=$1 meta node label
   valid_task "$task" || usage
   meta="$STATE/$task.meta"
   [ -f "$meta" ] || return 0
   node=$(meta_value "$meta" canvas_node)
+  label=$(meta_value "$meta" canvas_group)
   [ -n "$node" ] || return 0
   valid_node_id "$node" || { note "ignoring malformed canvas node id for $task"; return 0; }
   if ! SHIM=$(resolve_shim); then
@@ -402,7 +447,19 @@ cmd_close() {
   fi
   (
     trap '' HUP
+    frame=
+    if shim list --geometry on; then
+      frame=$(list_parents "$SHIM_OUT" | awk -v n="$node" '$1 == n { print $2 }' | head -n 1)
+    fi
+    if [ -z "$frame" ] && [ -n "$label" ]; then
+      frame=$(labeled_frame "$label")
+    elif [ -z "$frame" ] && [ -r "$CANVAS_GROUP_FILE" ]; then
+      read -r frame < "$CANVAS_GROUP_FILE" || true
+    fi
     fm_run_timed "$CLOSE_TIMEOUT" sh "$SHIM" close --node "$node" >/dev/null 2>&1 </dev/null
+    if [ -n "$frame" ] && valid_node_id "$frame"; then
+      remove_frame_if_empty "$frame"
+    fi
   ) </dev/null >/dev/null 2>&1 &
   note "asked nodeterm to close canvas node $node for $task"
   return 0
