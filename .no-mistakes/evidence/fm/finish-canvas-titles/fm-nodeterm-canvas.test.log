@@ -1,11 +1,12 @@
-1..20
+1..21
 ok - setting off: a spawn never calls the shim and records no canvas node
 ok - setting on: a spawn opens one view attached to the task's window, titles it from the backlog, files its card, and records its node id
 ok - title: falls back to the brief's intent, then the task id, clips a long title, and names a non-claude runtime
 ok - sync: renames a titled node once per state change and never touches untitled nodes
 ok - open: a shim without assign is skipped silently
 ok - card: moves only the task's recorded node, notes a column the board lacks, never moves to Done
-ok - worker launch: never inherits the supervisor's node id, and reports as its own view's node when one is recorded
+ok - worker launch: leaves the inherited identity alone with the setting off, and reports as its own view's node with it on
+ok - env-file: writes one export of the recorded node and agent, and nothing without a node or with the setting off
 ok - unreachable shim: the spawn succeeds unchanged with one note line
 ok - timed-out open: one note says the view may still appear and names its request id
 ok - missing shim: open notes it once and changes nothing

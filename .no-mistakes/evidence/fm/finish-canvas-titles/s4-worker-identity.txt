@@ -1,0 +1,8 @@
+sh task=late (supervisor id inherited): NODETERM_NODE_ID=[term-stub-9] NODETERM_AGENT_ID=[claude]
+sh task=none (supervisor id inherited): NODETERM_NODE_ID=[] NODETERM_AGENT_ID=[]
+bash task=late (supervisor id inherited): NODETERM_NODE_ID=[term-stub-9] NODETERM_AGENT_ID=[claude]
+bash task=none (supervisor id inherited): NODETERM_NODE_ID=[] NODETERM_AGENT_ID=[]
+zsh task=late (supervisor id inherited): NODETERM_NODE_ID=[term-stub-9] NODETERM_AGENT_ID=[claude]
+zsh task=none (supervisor id inherited): NODETERM_NODE_ID=[] NODETERM_AGENT_ID=[]
+--- env file written for the late task (sh) ---
+export NODETERM_NODE_ID='term-stub-9' NODETERM_AGENT_ID='claude'

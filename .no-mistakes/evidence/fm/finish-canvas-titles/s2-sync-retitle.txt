@@ -1,0 +1,12 @@
+$ printf "working [at=1]: reading code" >> fix-login.status; fm-nodeterm-canvas.sh sync
+calls:
+$ fix-login -> done with PR URL; fm-nodeterm-canvas.sh sync
+calls:
+rename --node term-stub-1 --title Fix the login redirect loop on Safari — 🟡 PR #5 ready for review
+$ OPS-123 -> needs-decision; fm-nodeterm-canvas.sh sync
+calls:
+rename --node term-stub-2 --title Add CSV export to the bookings report page (Codex) — ⏸ waiting on your call
+$ fm-nodeterm-canvas.sh sync   # no state change: expect no rename
+calls:        0
+$ OPS-123 -> blocked; sync
+rename --node term-stub-2 --title Add CSV export to the bookings report page (Codex) — 🔴 blocked

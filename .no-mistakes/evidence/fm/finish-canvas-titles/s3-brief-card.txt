@@ -1,0 +1,24 @@
+--- generated brief section (data/fix-login/brief.md) ---
+# Canvas kanban card
+This home shows your work as a node on the nodeterm canvas; keep its kanban card current, and move only your own card.
+When you start work, run `FM_HOME='/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab.M4Ryl5' FM_STATE_OVERRIDE='/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab.M4Ryl5/state' FM_CONFIG_OVERRIDE='/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab.M4Ryl5/config' '{run-worktree}/bin/fm-nodeterm-canvas.sh' card 'fix-login' 'In Progress'`.
+When your PR or ready branch is ready for review, just before you append that `done`, run `FM_HOME='/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab.M4Ryl5' FM_STATE_OVERRIDE='/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab.M4Ryl5/state' FM_CONFIG_OVERRIDE='/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab.M4Ryl5/config' '{run-worktree}/bin/fm-nodeterm-canvas.sh' card 'fix-login' 'In Review'`; on a board with no In Review column it leaves the card in In Progress.
+Never move your card to Done: done stays human.
+The command finds your node from this task's own record; never pass `$NODETERM_NODE_ID` or another node id, because in your window that variable can name firstmate's own node rather than yours.
+Both moves are best-effort: if the command prints a note, carry on with the task.
+
+
+--- worker runs the brief's start command (NODETERM_NODE_ID=supervisor-node inherited) ---
+exit=0
+--- worker runs the brief's ready command ---
+note: nodeterm canvas: the board has no "In Review" column; card for fix-login left where it is
+exit=0 (board has no In Review column)
+--- same ready command, board now has In Review ---
+exit=0
+--- adversarial: worker tries to move its card to Done ---
+fm-nodeterm-canvas.sh: refusing to move a card to done: done stays human
+exit=2
+--- shim calls ---
+assign --node term-stub-1 --column In Progress
+assign --node term-stub-1 --column In Review
+assign --node term-stub-1 --column In Review

@@ -1,0 +1,33 @@
+$ fm-nodeterm-canvas.sh open fix-login   # claude ship
+exit=0
+$ fm-nodeterm-canvas.sh open OPS-123     # codex ship (Jira-key task id)
+exit=0
+--- shim calls (stub nodeterm.sh log) ---
+open-terminal --cwd /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab.M4Ryl5/wt1 --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '/private/tmp/fml.HiwlrC/tmux-501/fm-lab' 'fleet:w1' 'fm-canvas-fix-login'
+rename --node term-stub-1 --title Fix the login redirect loop on Safari — 🔨 working
+assign --node term-stub-1 --column In Progress
+list
+open-terminal --cwd /var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab.M4Ryl5/wt2 --cmd='{run-worktree}/bin/fm-nodeterm-canvas.sh' view '/private/tmp/fml.HiwlrC/tmux-501/fm-lab' 'fleet:w2' 'fm-canvas-OPS-123'
+rename --node term-stub-2 --title Add CSV export to the bookings report page (Codex) — 🔨 working
+assign --node term-stub-2 --column In Progress
+list
+group --nodes term-stub-1,term-stub-2 --label Firstmate workers (fm-lab.M4Ryl5)
+arrange --group group-stub-1
+--- state/fix-login.meta ---
+kind=ship
+backend=tmux
+harness=claude
+window=fleet:w1
+worktree=/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab.M4Ryl5/wt1
+canvas_node=term-stub-1
+canvas_label=Fix the login redirect loop on Safari
+canvas_title=Fix the login redirect loop on Safari — 🔨 working
+--- state/OPS-123.meta ---
+kind=ship
+backend=tmux
+harness=codex
+window=fleet:w2
+worktree=/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T//fm-lab.M4Ryl5/wt2
+canvas_node=term-stub-2
+canvas_label=Add CSV export to the bookings report page (Codex)
+canvas_title=Add CSV export to the bookings report page (Codex) — 🔨 working
