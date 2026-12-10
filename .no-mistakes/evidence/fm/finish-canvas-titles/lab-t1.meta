@@ -1,0 +1,23 @@
+window=firstmate:fm-lab-t1
+endpoint_task_id=lab-t1
+worktree=~/.treehouse/sample-52905d/1/sample
+project=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-lab.kyBlRH/projects/sample
+harness=claude
+approval_mode=bypass
+kind=ship
+mode=local-only
+yolo=on
+branch=fm/lab-t1
+tasktmp=/tmp/fm-lab-t1
+model=default
+effort=default
+busy_gen=g1796871243.95027.7874
+spawn_gen=s1796871247.89652.32180
+canvas_node=term-lab-1
+canvas_label=Tidy the sample README wording for new readers
+canvas_title=Tidy the sample README wording for new readers — 🔨 working
+canvas_title=Tidy the sample README wording for new readers — 🟡 ready
+canvas_title=Tidy the sample README wording for new readers — ⏸ waiting on your call
+canvas_title=Tidy the sample README wording for new readers — 🟡 PR #5 ready for review
+
+local_done_head=80300eea9779f49a69b1ae1e26054761dd2c95e5

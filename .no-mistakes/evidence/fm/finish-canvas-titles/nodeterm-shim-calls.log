@@ -1,0 +1,17 @@
+open-terminal --cwd ~/.treehouse/sample-52905d/1/sample --cmd='<worktree>/bin/fm-nodeterm-canvas.sh' view '$LAB/tmux/tmux-501/fm-lab' 'firstmate:fm-lab-t1' 'fm-canvas-lab-t1' --request-id fm-open-lab-t1-1796871250-1859 | NODETERM_NODE_ID=<unset>
+rename --node term-lab-1 --title Tidy the sample README wording for new readers — 🔨 working | NODETERM_NODE_ID=<unset>
+assign --node term-lab-1 --column In Progress | NODETERM_NODE_ID=<unset>
+list | NODETERM_NODE_ID=<unset>
+assign --node term-lab-1 --column In Progress | NODETERM_NODE_ID=term-lab-1
+assign --node term-lab-1 --column In Review | NODETERM_NODE_ID=term-lab-1
+rename --node term-lab-1 --title Tidy the sample README wording for new readers — 🟡 ready | NODETERM_NODE_ID=<unset>
+rename --node term-lab-1 --title Tidy the sample README wording for new readers — ⏸ waiting on your call | NODETERM_NODE_ID=<unset>
+rename --node term-lab-1 --title Tidy the sample README wording for new readers — 🟡 PR #5 ready for review | NODETERM_NODE_ID=<unset>
+assign --node term-lab-1 --column In Review | NODETERM_NODE_ID=<unset>
+assign --node term-lab-1 --column In Progress | NODETERM_NODE_ID=supervisor-node
+open-terminal --cwd ~/.treehouse/sample-52905d/2/sample --cmd='<worktree>/bin/fm-nodeterm-canvas.sh' view '$LAB/tmux/tmux-501/fm-lab' 'firstmate:fm-lab-t2' 'fm-canvas-lab-t2' --request-id fm-open-lab-t2-1796871487-70123 | NODETERM_NODE_ID=<unset>
+rename --node term-lab-2 --title **Map how the sample repo is laid out for onboarding docs** (Codex) — 🔨 working | NODETERM_NODE_ID=<unset>
+assign --node term-lab-2 --column In Progress | NODETERM_NODE_ID=<unset>
+list | NODETERM_NODE_ID=<unset>
+group --nodes term-lab-1,term-lab-2 --label Firstmate workers (fm-lab.kyBlRH) --request-id fm-group-lab-t2-1796871488-70123 | NODETERM_NODE_ID=<unset>
+arrange --group group-lab-1 | NODETERM_NODE_ID=<unset>
