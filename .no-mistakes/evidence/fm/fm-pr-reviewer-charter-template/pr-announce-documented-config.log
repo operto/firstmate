@@ -1,0 +1,28 @@
+== documented block (extracted from docs/secondmate-charter-templates.md) ==
+channel=#pr-review-request
+channel_id=C0A020XNR1Q
+
+== S2: before creating file: fm-pr-announce.sh config ==
+fm-pr-announce: config/pr-announce is absent; PR announcements are off
+exit=1
+
+== S1: with documented config/pr-announce: fm-pr-announce.sh config ==
+channel=#pr-review-request
+channel_id=C0A020XNR1Q
+exit=0
+
+== S1b: batch + ready + status flow ==
+exit=0
+batch: b1 waiting
+waiting	t1
+waiting	t2
+exit=0
+b1	waiting
+exit=0
+
+== S3 adversarial: malformed variant (value with whitespace) refused ==
+fm-pr-announce: config/pr-announce: channel needs one value without whitespace
+exit=1
+
+== S4: doc link anchor target heading ==
+996:## PR announcements (config/pr-announce)
