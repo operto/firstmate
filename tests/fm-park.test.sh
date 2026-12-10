@@ -1092,7 +1092,7 @@ SH
 test_land_report_keeps_lost_pool_slot_details() {
   local w out report
   w=$(make_world land-slot-lost "$GH_URL")
-  : > "$w/config/auto-land"
+  : > "$w/config/auto-land"; : > "$w/config/park-on-review-off"
   printf 'pr=%s\n' "$GH_URL" > "$w/state/lane.review-park-land"
   cat > "$w/fakebin/fm-teardown.sh" <<'SH'
 #!/usr/bin/env bash
@@ -1117,6 +1117,7 @@ SH
 test_detached_land_returns_at_once_and_the_tick_reports_it() {
   local w out
   w=$(make_world land-detached "$GH_URL"); gh_fixture "$w/gh.1.json"; park_world "$w"
+  : > "$w/config/park-on-review-off"
   printf '#!/usr/bin/env bash\nprintf started > "%s/teardown.started"\nwhile [ ! -e "%s/teardown.release" ]; do sleep 0.05; done\nprintf "%%s\\n" "$*" >> "%s/teardown.log"\nrm -f "%s/state/lane.review-park" "%s/state/lane.meta"\n' "$w" "$w" "$w" "$w" "$w" > "$w/fakebin/fm-teardown.sh"
   out=$(run_park "$w" land lane --if-eligible --detach 2>&1)
   [ "$out" = "automatic cleanup started" ] || fail "land-detached: $out"
@@ -1136,7 +1137,7 @@ test_detached_land_returns_at_once_and_the_tick_reports_it() {
 test_pending_land_recovers_after_watcher_restart() {
   local w out
   w=$(make_world land-recovery "$GH_URL"); gh_fixture "$w/gh.1.json"
-  : > "$w/config/auto-land"
+  : > "$w/config/auto-land"; : > "$w/config/park-on-review-off"
   printf 'pr=%s\n' "$GH_URL" > "$w/state/lane.review-park-land"
   cat > "$w/fakebin/fm-teardown.sh" <<SH
 #!/usr/bin/env bash
@@ -1162,7 +1163,7 @@ SH
 test_pending_land_retries_after_control_lock_refusal() {
   local w out
   w=$(make_world land-lock-retry "$GH_URL"); gh_fixture "$w/gh.1.json"
-  : > "$w/config/auto-land"
+  : > "$w/config/auto-land"; : > "$w/config/park-on-review-off"
   printf 'pr=%s\n' "$GH_URL" > "$w/state/lane.review-park-land"
   cat > "$w/fakebin/fm-teardown.sh" <<SH
 #!/usr/bin/env bash
@@ -1198,7 +1199,7 @@ SH
 test_killed_cleanup_is_retried_and_reported_once() {
   local w out pgid
   w=$(make_world land-killed "$GH_URL"); gh_fixture "$w/gh.1.json"
-  : > "$w/config/auto-land"
+  : > "$w/config/auto-land"; : > "$w/config/park-on-review-off"
   printf 'pr=%s\n' "$GH_URL" > "$w/state/lane.review-park-land"
   cat > "$w/fakebin/fm-teardown.sh" <<SH
 #!/usr/bin/env bash
@@ -1246,7 +1247,7 @@ SH
 test_stale_cleanup_request_for_another_pr_is_dropped() {
   local w out
   w=$(make_world land-stale "$GH_URL"); gh_fixture "$w/gh.1.json"
-  : > "$w/config/auto-land"
+  : > "$w/config/auto-land"; : > "$w/config/park-on-review-off"
   printf 'pr=%s\n' "$GH_URL" > "$w/state/lane.review-park-land"
   sed -i.bak "s#^pr=.*#pr=${GH_URL%/*}/8#" "$w/state/lane.meta" && rm -f "$w/state/lane.meta.bak"
   out=$(run_park "$w" tick 2>&1)
