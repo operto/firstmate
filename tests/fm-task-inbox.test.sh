@@ -29,6 +29,12 @@
 #   7. A fire-and-forget record stays outside the ladder, but one whose first
 #      ring did not land gets exactly one retry ring and never escalates. The
 #      retry waits while the worker has an open decision of its own.
+#   8. A live local secondmate stalled at its prompt behind a spent ladder is
+#      relaunched through the control plane once its pane stays unchanged, and
+#      its unhandled record is rung into the replacement; an idle mate with an
+#      empty or acknowledged inbox is left alone; a pane that changes keeps the
+#      ordinary escalation; and a mate that keeps stalling escalates instead of
+#      relaunching again once the shared relaunch budget is spent.
 set -u
 
 # shellcheck source=tests/wake-helpers.sh
@@ -1372,6 +1378,190 @@ test_watcher_dead_pane_ignores_stale_busy_state() {
   pass "watcher: dead-pane recovery overrides stale busy state"
 }
 
+# --- secondmate stall recovery -----------------------------------------------
+
+# A local codex secondmate case: the fake tmux reads its pane alive as codex,
+# and a fake control plane logs each relaunch instead of replacing anything.
+setup_stall_case() {  # <name> -> echoes case dir
+  local name=$1 dir
+  dir="$TMP_ROOT/$name"
+  mkdir -p "$dir/state"
+  make_watch_stubs "$dir" >/dev/null
+  fm_write_meta "$dir/state/t1.meta" "window=sess:fm-t1" "kind=secondmate" "harness=codex"
+  cat > "$dir/fake-control.sh" <<'SH'
+#!/usr/bin/env bash
+printf '%s home=%s\n' "$*" "${FM_HOME:-}" >> "$FM_FAKE_CONTROL_LOG"
+[ -z "${FM_FAKE_CONTROL_HANG:-}" ] || sleep "$FM_FAKE_CONTROL_HANG"
+[ "${FM_FAKE_CONTROL_RC:-0}" = 0 ] || { echo "error: replacement did not come up"; exit "$FM_FAKE_CONTROL_RC"; }
+echo "relaunched $1"
+SH
+  chmod +x "$dir/fake-control.sh"
+  idle_capture "$dir" >/dev/null
+  : > "$dir/send.log"
+  : > "$dir/control.log"
+  printf '%s\n' "$dir"
+}
+
+# One production inbox check per call, in a fresh process like a new poll.
+stall_check_once() {  # <case-dir> [NAME=VALUE...]
+  local dir=$1
+  shift
+  # shellcheck disable=SC2016 # $1 expands inside the child shell.
+  env PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$dir/state" \
+    FM_SEND_LOG="$dir/send.log" FM_FAKE_TMUX_CAPTURE="$dir/idle.capture" \
+    FM_FAKE_TMUX_AGENT=codex FM_TASK_INBOX_GRACE_SECS=1 FM_TASK_INBOX_RING_MAX=1 \
+    FM_SECONDMATE_INBOX_STALL_SECS=1 FM_SECONDMATE_CONTROL_BIN="$dir/fake-control.sh" \
+    FM_FAKE_CONTROL_LOG="$dir/control.log" "$@" \
+    bash -c '. "$1" && inbox_steer_check sess:fm-t1 t1' _ "$WATCH" > "$dir/check.out" 2>&1
+}
+
+# Drive one aged record through its single doorbell and the first pane-quiet
+# observation, then let the stall interval elapse.
+stall_to_threshold() {  # <case-dir> [NAME=VALUE...]
+  local dir=$1
+  shift
+  stall_check_once "$dir" "$@"
+  grep -qF 'Firstmate instruction waiting' "$dir/send.log" \
+    || fail "the spent-ladder setup never rang the mate:"$'\n'"$(cat "$dir/check.out")"
+  stall_check_once "$dir" "$@"
+  [ ! -s "$dir/control.log" ] || fail "the first pane observation relaunched without an idle interval"
+  [ ! -s "$dir/state/.wake-queue" ] \
+    || fail "the first pane observation escalated instead of timing the idle pane:"$'\n'"$(cat "$dir/state/.wake-queue")"
+  sleep 2
+}
+
+test_stalled_secondmate_is_relaunched_and_redelivered() {
+  local dir state rec ladder
+  dir=$(setup_stall_case stall-relaunch)
+  state="$dir/state"
+  rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "review the re-requested PR")
+  age_path "$rec"
+  stall_to_threshold "$dir"
+  stall_check_once "$dir"
+  [ "$(grep -c . "$dir/control.log")" = 1 ] \
+    || fail "a stalled mate was not relaunched exactly once:"$'\n'"$(cat "$dir/control.log" "$dir/check.out")"
+  grep -qxF "t1 relaunch home=$dir" "$dir/control.log" \
+    || fail "the relaunch did not go through the control plane for this home:"$'\n'"$(cat "$dir/control.log")"
+  grep -qF 'check: secondmate t1 auto-relaunched after an unacknowledged steering-inbox message 001.msg' "$state/.wake-queue" \
+    || fail "the relaunch did not queue the auto-relaunched wake:"$'\n'"$(cat "$state/.wake-queue" 2>/dev/null)"
+  [ "$(grep -c . "$state/.wake-queue")" = 1 ] || fail "the relaunch queued more than one wake"
+  ! grep -qF 'stale:' "$state/.wake-queue" || fail "a recovered stall also escalated as stale"
+  [ "$(cut -f2 "$state/.secondmate-relaunch-t1" | tr '\n' ' ')" = "attempt relaunched " ] \
+    || fail "the relaunch was not ledgered:"$'\n'"$(cat "$state/.secondmate-relaunch-t1" 2>/dev/null)"
+  [ -f "$rec" ] || fail "the unacknowledged record must survive the relaunch for redelivery"
+  [ ! -e "$state/t1.inbox/.escalated" ] || fail "a relaunched mate's record was left escalated"
+  ladder=$(cut -f1,2 "$state/t1.inbox/.ring-state")
+  [ "$ladder" = "001.msg"$'\t'"0" ] || fail "the ladder did not restart for the replacement: $ladder"
+  # Redelivery: one grace later the replacement is rung for the same record.
+  : > "$dir/send.log"
+  sleep 1.2
+  stall_check_once "$dir"
+  grep -qF "Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in your 't1.inbox' steering inbox" "$dir/send.log" \
+    || fail "the unacknowledged record was not rung into the replacement:"$'\n'"$(cat "$dir/send.log" "$dir/check.out")"
+  [ "$(grep -c . "$state/.wake-queue")" = 1 ] || fail "redelivery queued another wake"
+  pass "watcher: a secondmate stalled behind an unacknowledged steer is relaunched once and its steer is rung into the replacement"
+}
+
+test_idle_secondmate_with_settled_inbox_is_left_alone() {
+  local dir state rec
+  dir=$(setup_stall_case stall-idle-empty)
+  state="$dir/state"
+  mkdir -p "$state/t1.inbox/handled"
+  stall_check_once "$dir"; sleep 1.2; stall_check_once "$dir"; stall_check_once "$dir"
+  rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "already handled steer")
+  age_path "$rec"
+  mv "$rec" "$state/t1.inbox/handled/"
+  stall_check_once "$dir"; sleep 1.2; stall_check_once "$dir"; stall_check_once "$dir"
+  [ ! -s "$dir/control.log" ] || fail "an idle mate with a settled inbox was relaunched:"$'\n'"$(cat "$dir/control.log")"
+  [ ! -s "$dir/send.log" ] || fail "an idle mate with a settled inbox was rung:"$'\n'"$(cat "$dir/send.log")"
+  [ ! -s "$state/.wake-queue" ] || fail "an idle mate with a settled inbox queued a wake:"$'\n'"$(cat "$state/.wake-queue")"
+  [ ! -e "$state/.secondmate-relaunch-t1" ] || fail "an idle mate with a settled inbox was ledgered"
+  pass "watcher: an idle secondmate with an empty or acknowledged inbox is healthy and untouched"
+}
+
+test_changing_secondmate_pane_keeps_ordinary_escalation() {
+  local dir state rec
+  dir=$(setup_stall_case stall-active)
+  state="$dir/state"
+  rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "please continue")
+  age_path "$rec"
+  stall_to_threshold "$dir"
+  printf 'Working (42s)\n' > "$dir/idle.capture"
+  stall_check_once "$dir"
+  [ ! -s "$dir/control.log" ] || fail "a mate whose pane changed was relaunched:"$'\n'"$(cat "$dir/control.log")"
+  grep -qF "unread firstmate instruction: $rec still unhandled after 1 doorbell delivery attempts with an idle pane; inspect the worker" "$state/.wake-queue" \
+    || fail "a changing pane did not keep the ordinary escalation:"$'\n'"$(cat "$state/.wake-queue" 2>/dev/null)"
+  pass "watcher: a secondmate pane that changes keeps the ordinary unread-instruction escalation"
+}
+
+test_repeatedly_stalling_secondmate_escalates() {
+  local dir state rec
+  dir=$(setup_stall_case stall-repeat)
+  state="$dir/state"
+  rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "please continue")
+  age_path "$rec"
+  stall_to_threshold "$dir" FM_SECONDMATE_LIVENESS_MAX_ATTEMPTS=1
+  stall_check_once "$dir" FM_SECONDMATE_LIVENESS_MAX_ATTEMPTS=1
+  [ "$(grep -c . "$dir/control.log")" = 1 ] || fail "the first stall was not relaunched"
+  # The replacement never acknowledges either: the ladder runs again, and the
+  # first relaunch's wake was handled.
+  : > "$dir/send.log"
+  : > "$dir/control.log"
+  : > "$state/.wake-queue"
+  sleep 1.2
+  stall_to_threshold "$dir" FM_SECONDMATE_LIVENESS_MAX_ATTEMPTS=1
+  stall_check_once "$dir" FM_SECONDMATE_LIVENESS_MAX_ATTEMPTS=1
+  [ ! -s "$dir/control.log" ] \
+    || fail "a mate that keeps stalling was relaunched past its budget:"$'\n'"$(cat "$dir/control.log")"
+  grep -qF "unread firstmate instruction: $rec still unhandled after 1 doorbell delivery attempts with an idle pane; not relaunched again: 1 automatic relaunches already in 3600s, so it keeps stalling; inspect the worker" "$state/.wake-queue" \
+    || fail "the spent relaunch budget did not escalate:"$'\n'"$(cat "$state/.wake-queue" 2>/dev/null)"
+  [ "$(cat "$state/t1.inbox/.escalated")" = "${rec##*/}" ] || fail "the budget escalation was not marked once"
+  stall_check_once "$dir" FM_SECONDMATE_LIVENESS_MAX_ATTEMPTS=1
+  [ "$(grep -c . "$state/.wake-queue")" = 1 ] || fail "the budget escalation repeated"
+  [ ! -s "$dir/control.log" ] || fail "a later poll relaunched past the budget"
+  pass "watcher: a secondmate that keeps stalling escalates instead of relaunching again"
+}
+
+test_failed_stall_relaunch_surfaces_once() {
+  local dir state rec
+  dir=$(setup_stall_case stall-failed)
+  state="$dir/state"
+  rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "please continue")
+  age_path "$rec"
+  stall_to_threshold "$dir" FM_FAKE_CONTROL_RC=1
+  stall_check_once "$dir" FM_FAKE_CONTROL_RC=1
+  grep -qF 'check: secondmate t1 auto-relaunch failed after an unacknowledged steering-inbox message 001.msg' "$state/.wake-queue" \
+    || fail "a failed stall relaunch did not surface:"$'\n'"$(cat "$state/.wake-queue" 2>/dev/null)"
+  grep -qF 'error: replacement did not come up' "$state/.wake-queue" || fail "the failure wake did not carry the control error"
+  [ "$(cat "$state/t1.inbox/.escalated")" = "${rec##*/}" ] || fail "a failed relaunch left its record unescalated"
+  stall_check_once "$dir" FM_FAKE_CONTROL_RC=1
+  [ "$(grep -c . "$dir/control.log")" = 1 ] || fail "a failed relaunch was retried on the next poll"
+  [ "$(grep -c . "$state/.wake-queue")" = 1 ] || fail "a failed relaunch surfaced more than once"
+  pass "watcher: a failed stall relaunch surfaces exactly once"
+}
+
+test_hung_stall_relaunch_is_bounded() {
+  local dir state rec start elapsed
+  local -a env=(FM_FAKE_CONTROL_HANG=30 FM_SECONDMATE_LIVENESS_TIMEOUT=1
+    FM_CONTROL_SETTLE_WAIT=0 FM_CONTROL_EXIT_WAIT=0 FM_CONTROL_LAUNCH_WAIT=1)
+  dir=$(setup_stall_case stall-hung)
+  state="$dir/state"
+  rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "please continue")
+  age_path "$rec"
+  stall_to_threshold "$dir" "${env[@]}"
+  start=$(date +%s)
+  stall_check_once "$dir" "${env[@]}"
+  elapsed=$(( $(date +%s) - start ))
+  [ "$elapsed" -lt 15 ] || fail "a hung control relaunch held the watcher for ${elapsed}s"
+  [ "$(grep -c . "$dir/control.log")" = 1 ] || fail "the hung relaunch was not attempted exactly once"
+  grep -qF 'check: secondmate t1 auto-relaunch failed after an unacknowledged steering-inbox message 001.msg' "$state/.wake-queue" \
+    || fail "a hung stall relaunch did not surface as failed:"$'\n'"$(cat "$state/.wake-queue" 2>/dev/null)"
+  grep -qF 'did not finish within 2s' "$state/.wake-queue" || fail "the failure wake did not name the timeout"
+  [ "$(cut -f2 "$state/.secondmate-relaunch-t1" | tr '\n' ' ')" = "attempt failed " ] \
+    || fail "the hung relaunch was not ledgered failed:"$'\n'"$(cat "$state/.secondmate-relaunch-t1" 2>/dev/null)"
+  pass "watcher: a hung stall relaunch is stopped at its bound and surfaces as failed"
+}
+
 test_write_is_durable_and_exact
 test_doorbell_is_a_shell_noop
 test_doorbell_rejects_terminal_controls
@@ -1423,3 +1613,9 @@ test_watcher_retry_keeps_a_newer_mark
 test_watcher_escalates_once_after_budget
 test_watcher_dead_pane_escalates_once_without_ringing
 test_watcher_dead_pane_ignores_stale_busy_state
+test_stalled_secondmate_is_relaunched_and_redelivered
+test_idle_secondmate_with_settled_inbox_is_left_alone
+test_changing_secondmate_pane_keeps_ordinary_escalation
+test_repeatedly_stalling_secondmate_escalates
+test_failed_stall_relaunch_surfaces_once
+test_hung_stall_relaunch_is_bounded

@@ -33,6 +33,8 @@
 #                              so later polls suppress another escalation
 #   <task>.inbox/.retry-ring   name of a fire-and-forget record still owed its
 #                              one retry ring (fm_task_inbox_mark_retry)
+#   <task>.inbox/.stall-watch  pane-quiet observation behind a spent ladder:
+#                              "<msg>\t<pane-hash>\t<epoch>" (fm_task_inbox_stall_observe)
 #
 # Record format (fm_task_inbox_write / fm_task_inbox_body):
 #   schema=fm-task-inbox.v1
@@ -68,6 +70,15 @@
 # writing the deduplication marker: normal polls surface a message once, while a
 # crash or marker failure may produce a rare duplicate rather than silently lose
 # a wake.
+#
+# Stall restart (fm_task_inbox_stall_observe, fm_task_inbox_restart_ladder):
+# bin/fm-watch.sh may answer a spent ladder on a local persistent secondmate
+# with a guarded relaunch instead of only escalating (secondmate_stall_recover
+# owns that policy). The observation proves the pane stayed byte-identical,
+# keyed to the oldest record, and the restart hands every still-unhandled
+# record to the replacement agent by starting a fresh ladder whose first
+# doorbell is due one grace after the relaunch. The records themselves never
+# move, so redelivery reuses this inbox rather than a second queue.
 #
 # Retry ring (fm_task_inbox_mark_retry): only while config/wait-no-turns is
 # present. A fire-and-forget record never enters the ladder, but when
@@ -495,7 +506,7 @@ fm_task_inbox_due_action() {  # <state-dir> <task-id>
   dir=$(fm_task_inbox_dir "$1" "$2")
   if ! oldest=$(fm_task_inbox_oldest_unhandled "$1" "$2"); then
     # Normally all absent; test first so an idle poll forks no rm per task.
-    for mark in "$dir/.ring-state" "$dir/.escalated" "$dir/.busy-state"; do
+    for mark in "$dir/.ring-state" "$dir/.escalated" "$dir/.busy-state" "$dir/.stall-watch"; do
       if [ -e "$mark" ] || [ -L "$mark" ]; then rm -f "$mark" 2>/dev/null || true; fi
     done
     # The one retry ring exists only while config/wait-no-turns is present.
@@ -584,4 +595,47 @@ fm_task_inbox_record_escalated() {  # <state-dir> <task-id> <record-path>
     [ -d "$dir" ] || return 0
     return 1
   fi
+}
+
+# Record or compare the pane-quiet observation for <record> behind a spent
+# ladder. Prints exactly one of:
+#   first            no observation existed for this record; one is now recorded
+#   changed          the pane hash differs from the recorded one, which is replaced
+#   same <seconds>   the pane has held the recorded hash for that long
+# Fails when the observation cannot be written, so the caller falls back to
+# ordinary escalation rather than timing an idle interval it cannot keep.
+fm_task_inbox_stall_observe() {  # <state-dir> <task-id> <record-path> <pane-hash>
+  local dir base hash=$4 now rec_base seen_hash since
+  dir=$(fm_task_inbox_dir "$1" "$2")
+  base=${3##*/}
+  now=$(date +%s)
+  { IFS=$(printf '\t') read -r rec_base seen_hash since < "$dir/.stall-watch"; } 2>/dev/null || true
+  case "${since:-}" in ''|*[!0-9]*) rec_base= ;; esac
+  if [ "${rec_base:-}" = "$base" ] && [ "${seen_hash:-}" = "$hash" ] && [ "$now" -ge "$since" ]; then
+    printf 'same %s' "$((now - since))"
+    return 0
+  fi
+  { printf '%s\t%s\t%s\n' "$base" "$hash" "$now" > "$dir/.stall-watch"; } 2>/dev/null || return 1
+  if [ "${rec_base:-}" = "$base" ]; then
+    printf 'changed'
+  else
+    printf 'first'
+  fi
+}
+
+# Start a fresh ladder for the current oldest unhandled record after its agent
+# was replaced: the escalation, busy, and stall marks are dropped, and the
+# first doorbell to the replacement is due one grace from now. An inbox that
+# emptied meanwhile only drops the marks. Fails when the ladder cannot be
+# written while a record remains unhandled.
+fm_task_inbox_restart_ladder() {  # <state-dir> <task-id>
+  local dir oldest
+  dir=$(fm_task_inbox_dir "$1" "$2")
+  [ -d "$dir" ] || return 0
+  rm -f "$dir/.escalated" "$dir/.busy-state" "$dir/.stall-watch" 2>/dev/null || return 1
+  oldest=$(fm_task_inbox_oldest_unhandled "$1" "$2") || {
+    rm -f "$dir/.ring-state" 2>/dev/null || true
+    return 0
+  }
+  { printf '%s\t0\t%s\n' "${oldest##*/}" "$(date +%s)" > "$dir/.ring-state"; } 2>/dev/null
 }
