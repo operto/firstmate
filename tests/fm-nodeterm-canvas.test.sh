@@ -426,49 +426,74 @@ test_cleanup_closes_the_spawned_view() {
   pass "cleanup: tearing down a task asks nodeterm to close the view its spawn opened"
 }
 
-# canvas_cleanup_case <name> <extra node lines>: task a sits in recorded frame
-# group-stub-1; the extra lines are other nodes the canvas lists.
+# close_and_wait <task>: run close and return once its background work exits;
+# that work inherits fd 3, so the substitution waits for it to close the pipe.
+close_and_wait() {
+  local _
+  _=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" close "$1" 3>&1 >/dev/null 2>&1) || fail "close failed"
+}
+
+# canvas_cleanup_case <name> <recorded frames> <extra node lines>: task a sits
+# in frame group-stub-1; this home's frame record holds <recorded frames>; the
+# extra lines are other nodes the canvas lists.
 canvas_cleanup_case() {
   make_case "$1" on
-  write_task_meta a canvas_node=term-stub-1
-  printf 'group-stub-1 [group] frame\nterm-stub-1 [terminal] a @ 0,0 10x10 in group-stub-1\n%s' "$2" > "$STUB/nodes"
-  printf 'group-stub-1\tbatch\n' > "$HOME_DIR/state/.nodeterm-canvas-groups"
-  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" close a >/dev/null 2>&1 || fail "close failed"
-  sleep 1.5
+  write_task_meta a canvas_node=term-stub-1 canvas_group=batch
+  printf 'group-stub-1 [group] frame\nterm-stub-1 [terminal] a @ 0,0 10x10 in group-stub-1\n%s' "$3" > "$STUB/nodes"
+  printf '%s' "$2" > "$HOME_DIR/state/.nodeterm-canvas-groups"
+  close_and_wait a
 }
 
 test_close_removes_an_emptied_frame() {
-  canvas_cleanup_case empty ''
+  canvas_cleanup_case empty $'group-stub-1\tbatch\n' ''
   assert_contains "$(calls)" "ungroup --group group-stub-1" "empty frame was not removed"
-  assert_equals "" "$(cat "$HOME_DIR/state/.nodeterm-canvas-groups")" "removed frame still recorded"
   pass "close: the last node leaving a recorded frame removes the frame"
 }
 
 test_close_keeps_a_frame_with_other_children() {
-  canvas_cleanup_case kept $'term-other [terminal] b @ 0,0 10x10 in group-stub-1\n'
+  canvas_cleanup_case kept $'group-stub-1\tbatch\n' $'term-other [terminal] b @ 0,0 10x10 in group-stub-1\n'
   assert_contains "$(calls)" "close --node term-stub-1" "node was not closed"
   case "$(calls)" in *ungroup*) fail "a frame with a remaining child was removed" ;; esac
   pass "close: a frame that still holds a node is kept"
 }
 
 test_close_ignores_unrecorded_frames() {
-  canvas_cleanup_case foreign ''
-  rm -f "$STUB/calls"
-  : > "$HOME_DIR/state/.nodeterm-canvas-groups"
-  printf 'group-stub-1 [group] frame\nterm-stub-1 [terminal] a @ 0,0 10x10 in group-stub-1\n' > "$STUB/nodes"
-  in_home "$ROOT/bin/fm-nodeterm-canvas.sh" close a >/dev/null 2>&1 || fail "close failed"
-  sleep 1.5
+  canvas_cleanup_case foreign '' ''
+  assert_contains "$(calls)" "close --node term-stub-1" "node was not closed"
   case "$(calls)" in *ungroup*) fail "a frame this home did not record was removed" ;; esac
   pass "close: a frame this home did not record is never removed"
 }
 
-test_close_survives_a_failing_shim() {
-  local out
-  make_case failing on
+# A view closed by hand leaves no node to locate its frame through, so the
+# task's recorded frame (labeled, or the default frame) is checked instead.
+test_close_removes_the_recorded_frame_of_a_gone_node() {
+  make_case gone-labeled on
+  write_task_meta a canvas_node=term-stub-1 canvas_group=batch
+  printf 'group-stub-1 [group] frame\ngroup-stub-2 [group] frame\n' > "$STUB/nodes"
+  printf 'group-stub-2\tother\ngroup-stub-1\tbatch\n' > "$HOME_DIR/state/.nodeterm-canvas-groups"
+  close_and_wait a
+  assert_equals "ungroup --group group-stub-1" "$(calls | grep '^ungroup ')" "labeled frame of a gone node"
+
+  make_case gone-default on
   write_task_meta a canvas_node=term-stub-1
+  printf 'group-stub-1 [group] frame\ngroup-stub-2 [group] frame\n' > "$STUB/nodes"
+  printf 'group-stub-2\tbatch\n' > "$HOME_DIR/state/.nodeterm-canvas-groups"
+  printf 'group-stub-1\n' > "$HOME_DIR/state/.nodeterm-canvas-group"
+  close_and_wait a
+  assert_equals "ungroup --group group-stub-1" "$(calls | grep '^ungroup ')" "default frame of a gone node"
+  pass "close: a node already gone from the canvas still lets its empty recorded frame go"
+}
+
+test_close_survives_a_failing_shim() {
+  make_case failing on
+  write_task_meta a canvas_node=term-stub-1 canvas_group=batch
+  printf 'group-stub-1\tbatch\n' > "$HOME_DIR/state/.nodeterm-canvas-groups"
   : > "$STUB/down"
-  out=$(in_home "$ROOT/bin/fm-nodeterm-canvas.sh" close a 2>&1) || fail "close failed with a down shim: $out"
-  pass "close: a failing shim never fails cleanup"
+  close_and_wait a
+  assert_contains "$(calls)" "close --node term-stub-1" "close was not attempted"
+  case "$(calls)" in *ungroup*) fail "a frame was removed while the shim was down" ;; esac
+  assert_equals $'group-stub-1\tbatch' "$(cat "$HOME_DIR/state/.nodeterm-canvas-groups")" "frame record after a down shim"
+  pass "close: a failing shim never fails cleanup or removes a frame"
 }
 
 fm_test_run \
@@ -490,4 +515,5 @@ fm_test_run \
   test_close_removes_an_emptied_frame \
   test_close_keeps_a_frame_with_other_children \
   test_close_ignores_unrecorded_frames \
+  test_close_removes_the_recorded_frame_of_a_gone_node \
   test_close_survives_a_failing_shim
