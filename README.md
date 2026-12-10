@@ -129,6 +129,14 @@ The preference persists for the effective Firstmate home, and toggling it off re
 [Calm's current behavior and supported limits](docs/calm.md) are separate from its [version-scoped maintainer evidence](docs/calm-mode-feasibility.md).
 Pi's `/supervision-model` command pins a cheaper model and a shallower reasoning effort for the supervision branch alone, from the eligible models and thinking levels Pi itself reports, and with no pin the branch normally follows your own conversation's model and effort; see the [configuration schema](docs/configuration.md#pi-supervision-branch-model-and-effort-configsupervision-branch-model-configsupervision-branch-effort).
 
+### Operto team setup
+
+Both steps below are opt-in and only apply to Operto teammates.
+
+1. To post your firstmate-shipped PRs to Slack #pr-review-request, create the home-local `config/pr-announce` with `channel=#pr-review-request` and `channel_id=C0A020XNR1Q`; see [PR announcements](docs/configuration.md#pr-announcements-configpr-announce).
+2. To run the PR-reviewer second mate, follow [its setup guide](docs/secondmate-charter-templates.md).
+   It needs a Slack connector that can read #pr-review-request, `gh` logged in as you, and the `mattpocock-skills` plugin.
+
 ### Talk to it
 
 ```sh
