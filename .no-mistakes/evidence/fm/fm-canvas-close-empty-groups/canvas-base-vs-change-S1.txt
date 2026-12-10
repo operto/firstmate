@@ -1,0 +1,5 @@
+### BASE commit 6041142 (before the change)
+$ fm-nodeterm-canvas.sh close w3
+  canvas:
+    group-emu2	group	neo security batch 12	-
+  ungroups so far: 0

@@ -1,0 +1,82 @@
+=== S1: batch of 3 labeled workers; frame removed only after the last cleanup ===
+$ fm-nodeterm-canvas.sh open w1
+$ fm-nodeterm-canvas.sh open w2
+$ fm-nodeterm-canvas.sh open w3
+  canvas:
+    term-emu1	terminal	w1	group-emu2
+    group-emu2	group	neo security batch 12	-
+    term-emu3	terminal	w2	group-emu2
+    term-emu4	terminal	w3	group-emu2
+  ungroups so far: 0
+  recorded frames: group-emu2|neo security batch 12
+$ fm-nodeterm-canvas.sh close w1
+  canvas:
+    group-emu2	group	neo security batch 12	-
+    term-emu3	terminal	w2	group-emu2
+    term-emu4	terminal	w3	group-emu2
+  ungroups so far: 0
+$ fm-nodeterm-canvas.sh close w2
+  canvas:
+    group-emu2	group	neo security batch 12	-
+    term-emu4	terminal	w3	group-emu2
+  ungroups so far: 0
+$ fm-nodeterm-canvas.sh close w3
+  canvas:
+  ungroups so far: 1
+=== S2: default (unlabeled) frame removed once emptied ===
+$ fm-nodeterm-canvas.sh open d1
+$ fm-nodeterm-canvas.sh open d2
+  canvas:
+    term-emu1	terminal	d1	group-emu3
+    term-emu2	terminal	d2	group-emu3
+    group-emu3	group	Firstmate workers (home)	-
+  ungroups so far: 0
+  default frame record: group-emu3
+$ fm-nodeterm-canvas.sh close d1
+  canvas:
+    term-emu2	terminal	d2	group-emu3
+    group-emu3	group	Firstmate workers (home)	-
+  ungroups so far: 0
+$ fm-nodeterm-canvas.sh close d2
+  canvas:
+  ungroups so far: 1
+=== S3: frame still holding a non-firstmate node the user added is kept ===
+  canvas:
+    term-emu1	terminal	k1	group-emu2
+    group-emu2	group	keepers	-
+    term-user	terminal	my shell	group-emu2
+  ungroups so far: 0
+$ fm-nodeterm-canvas.sh close k1
+  canvas:
+    group-emu2	group	keepers	-
+    term-user	terminal	my shell	group-emu2
+  ungroups so far: 0
+=== S4: a frame this home never recorded is never removed ===
+  canvas:
+    term-emu1	terminal	f1	group-foreign
+    group-foreign	group	someone else	-
+  ungroups so far: 0
+$ fm-nodeterm-canvas.sh close f1
+  canvas:
+    group-foreign	group	someone else	-
+  ungroups so far: 0
+=== S5: worker view closed by hand first; last teardown still removes the recorded batch frame ===
+  canvas:
+    term-emu1	terminal	h1	group-emu2
+    group-emu2	group	hand batch	-
+  ungroups so far: 0
+$ (user closes term-emu1 by hand on the canvas)
+  canvas:
+    group-emu2	group	hand batch	-
+  ungroups so far: 0
+$ fm-nodeterm-canvas.sh close h1
+  canvas:
+  ungroups so far: 1
+=== S6: canvas unreachable during cleanup; cleanup still exits 0, frame and record untouched ===
+$ fm-nodeterm-canvas.sh close u1
+  exit: 0
+  canvas:
+    term-emu1	terminal	u1	group-emu2
+    group-emu2	group	down batch	-
+  ungroups so far: 0
+  frame record unchanged

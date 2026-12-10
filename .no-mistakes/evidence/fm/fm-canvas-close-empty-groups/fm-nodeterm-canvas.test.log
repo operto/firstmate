@@ -1,0 +1,22 @@
+1..20
+ok - setting off: a spawn never calls the shim and records no canvas node
+ok - setting on: a spawn opens one view attached to the task's window, titles it, and records its node id
+ok - unreachable shim: the spawn succeeds unchanged with one note line
+ok - timed-out open: one note says the view may still appear and names its request id
+ok - missing shim: open notes it once and changes nothing
+ok - grouping: one view stays loose, the second creates one labeled frame, and later views move into it
+ok - grouping: closed peers are skipped and a lost frame is replaced from live views
+ok - batch label: the first view gets a frame named by the label and later views with that label move into it
+ok - batch labels: different labels get different frames
+ok - no label: unlabeled views keep the home-wide default frame and never gather batch views
+ok - stale batch frame: a frame the canvas no longer lists is recreated from the batch's live views
+ok - spawn: --canvas-group is recorded on the task and picks the view's frame
+ok - spawn: --canvas-group is recorded without contacting nodeterm when off, and refuses malformed labels and secondmates
+ok - close: asks nodeterm to close only the node the task record names
+ok - cleanup: tearing down a task asks nodeterm to close the view its spawn opened
+ok - close: the last node leaving a recorded frame removes the frame
+ok - close: a frame that still holds a node is kept
+ok - close: a frame this home did not record is never removed
+ok - close: a node already gone from the canvas still lets its empty recorded frame go
+ok - close: a failing shim never fails cleanup or removes a frame
+FM_TEST_COMPLETE
