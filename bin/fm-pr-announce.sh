@@ -16,7 +16,7 @@
 # pr-announce skill owns when and what to post.
 #
 # config/pr-announce holds `key=value` lines; blank lines and lines starting
-# with `#` are ignored. Keys: `channel` (channel name, e.g. #review-requests),
+# with `#` are ignored. Keys: `channel` (channel name, e.g. #pr-review-request),
 # `channel_id` (the chat tool's channel id), and optional `example` (an
 # https:// link to a message whose format announcements copy). At least one of
 # channel and channel_id is required, each key appears at most once, values are
