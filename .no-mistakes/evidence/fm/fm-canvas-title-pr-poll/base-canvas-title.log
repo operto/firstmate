@@ -1,0 +1,21 @@
+== meta after PR registration
+window=fm-task-a
+canvas_node=node-1
+canvas_label=task-a
+canvas_title=stale title
+pr=https://github.com/o/r/pull/1
+== canvas sync shim calls
+rename --node node-1 --title task-a — 🔨 working
+== meta after title update
+window=fm-task-a
+canvas_node=node-1
+canvas_label=task-a
+canvas_title=stale title
+pr=https://github.com/o/r/pull/1
+canvas_title=task-a — 🔨 working
+snapshot_capture rc=1
+== fm-watch.sh rc=0 stdout:
+check: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-pr-check-security.qFNTjI/drive-canvas/home/state/z-stop.check.sh: stop-cycle
+== fm-watch.sh stderr:
+== PR-status reads (gh pr view) made by the merge poll this cycle: 0
+RESULT: PR merge poll DID NOT RUN
