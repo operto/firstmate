@@ -1,0 +1,28 @@
+canvas sync rc=0
+shim calls: rename --node node-123 --title task-a — 🟡 PR #1 ready for review
+--- /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-pr-check-security.xksgLu/unknown-field-after-pr/home/state/task-a.meta ---
+window=fm-task-a
+worktree=/private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-pr-check-security.xksgLu/unknown-field-after-pr/wt
+canvas_node=node-123
+canvas_label=task-a
+canvas_title=task-a — 🔨 working
+pr=https://github.com/o/r/pull/1
+canvas_title=task-a — 🟡 PR #1 ready for review
+bogus_field=1
+snapshot_capture rc=1
+fm-watch.sh rc=0
+--- fm-watch.sh stderr ---
+state: home-summary.json
+state: task-a.check.sh
+state: task-a.meta
+state: task-a.pr-poll
+state: task-a.pr-poll-registration
+state: task-a.status
+state: terminal-outcomes
+state: z-stop.check-trust
+state: z-stop.check.sh
+--- fm-watch.sh stdout ---
+check: /private/var/folders/0f/b7rnfrkd74z7rg6_9cy7dw1m0000gn/T/fm-pr-check-security.xksgLu/unknown-field-after-pr/home/state/z-stop.check.sh: stop-cycle
+--- gh calls made by the PR poll ---
+(none)
+poll still armed: NO
