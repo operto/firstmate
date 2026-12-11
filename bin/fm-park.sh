@@ -298,14 +298,16 @@ agent_quiet() {  # <id>
 # A no-mistakes lane whose validation run is still in flight before its PR
 # monitoring belongs to the worker driving that run, so it never parks: an
 # active run parks only when its status is running or ci, every step before ci
-# is completed or skipped, ci is the running step, and no gate waits. A lane of any other delivery mode is
+# is completed or skipped, ci is the running step, and no gate waits. A run on
+# another branch is not this lane's run. A lane of any other delivery mode is
 # not checked. Prints the refusal and returns 1.
 validation_quiet() {  # <id>
-  local id=$1 meta wt secs out status steps statuses i last rc=0
+  local id=$1 meta wt branch run_branch secs out status steps statuses i last rc=0
   local -a names=() states=()
   meta="$STATE/$id.meta"
   [ "$(fm_meta_get "$meta" mode)" = no-mistakes ] || return 0
   wt=$(fm_meta_get "$meta" worktree)
+  branch=$(fm_meta_get "$meta" branch)
   secs=$(step_secs "$READ_SECS") || { echo "the tick ran out of time"; return 1; }
   out=$(fm_nm_run_checked "$wt" "$secs" axi status) || rc=$?
   if ! printf '%s\n' "$out" | grep -q '^run:'; then
@@ -313,6 +315,8 @@ validation_quiet() {  # <id>
     [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q '^error:' && return 0
     echo "its validation run could not be read ($(printf '%s\n' "$out" | sed -n 's/^error: //p' | head -1))"; return 1
   fi
+  run_branch=$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")
+  [ -z "$branch" ] || [ -z "$run_branch" ] || [ "$run_branch" = "$branch" ] || return 0
   fm_nm_run_is_active "$out" || return 0
   if fm_nm_run_is_parked "$out"; then
     echo "its validation run is still active and waiting at a gate"; return 1

@@ -784,6 +784,16 @@ ci,completed" '  outcome: checks-passed'
   rc=0; out=$(run_park "$w" park lane 2>&1) || rc=$?
   case "$rc:$out" in "0:parked lane: PR $GH_URL clean at "*) ;; *) fail "nm-terminal: $rc $out" ;; esac
 
+  # Another branch's active run answered from this worktree is not this lane's run.
+  w=$(make_world park-nm-other-branch "$GH_URL"); gh_fixture "$w/gh.1.json"
+  nm_status "$w" running "intent,completed
+rebase,completed
+review,fixing
+ci,pending"
+  sed -i.bak 's/^  branch: fm\/lane$/  branch: fm\/other/' "$w/nm.status"; rm -f "$w/nm.status.bak"
+  rc=0; out=$(run_park "$w" park lane 2>&1) || rc=$?
+  case "$rc:$out" in "0:parked lane: PR $GH_URL clean at "*) ;; *) fail "nm-other-branch: $rc $out" ;; esac
+
   # A lane outside no-mistakes delivery is not read at all.
   w=$(make_world park-direct "$GH_URL"); gh_fixture "$w/gh.1.json"
   sed -i.bak 's/^mode=no-mistakes$/mode=direct-PR/' "$w/state/lane.meta"; rm -f "$w/state/lane.meta.bak"
@@ -791,7 +801,7 @@ ci,completed" '  outcome: checks-passed'
   rc=0; out=$(run_park "$w" park lane 2>&1) || rc=$?
   case "$rc:$out" in "0:parked lane: PR $GH_URL clean at "*) ;; *) fail "direct-PR: $rc $out" ;; esac
   [ ! -e "$w/nm.log" ] || fail "direct-PR: the validation run was read"
-  pass "park proceeds once the validation run only monitors the PR or has finished, and does not read runs for other delivery modes"
+  pass "park proceeds once the validation run only monitors the PR or has finished, ignores another branch's run, and does not read runs for other delivery modes"
 }
 
 test_park_refuses_a_declared_wait_for_the_workers_own_job() {
