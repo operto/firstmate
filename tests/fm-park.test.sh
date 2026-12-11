@@ -738,7 +738,21 @@ push,completed
 pr,completed
 ci,fixing"
   rc=0; out=$(run_park "$w" park lane 2>&1) || rc=$?
-  case "$rc:$out" in 1:*"still active before its PR monitoring"*) ;; *) fail "nm-cifix: $rc $out" ;; esac
+  case "$rc:$out" in 1:*"validation run is still active (status fixing)"*) ;; *) fail "nm-cifix: $rc $out" ;; esac
+
+  # A ci fix round whose ci row still says running is still the worker's run.
+  w=$(make_world park-nm-cifix-row "$GH_URL"); gh_fixture "$w/gh.1.json"
+  nm_status "$w" fixing "$before
+review,completed
+test,completed
+document,completed
+lint,completed
+push,completed
+pr,completed
+ci,running"
+  rc=0; out=$(run_park "$w" park lane 2>&1) || rc=$?
+  case "$rc:$out" in 1:*"validation run is still active (status fixing)"*) ;; *) fail "nm-cifix-row: $rc $out" ;; esac
+  [ ! -e "$w/control.log" ] && [ ! -e "$w/state/lane.review-park" ] || fail "nm-cifix-row: the lane was parked"
 
   # An unreadable run refuses rather than guessing.
   w=$(make_world park-nm-unreadable "$GH_URL"); gh_fixture "$w/gh.1.json"

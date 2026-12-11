@@ -297,11 +297,11 @@ agent_quiet() {  # <id>
 
 # A no-mistakes lane whose validation run is still in flight before its PR
 # monitoring belongs to the worker driving that run, so it never parks: an
-# active run parks only when every step before ci is completed or skipped, ci
-# is the running step, and no gate waits. A lane of any other delivery mode is
+# active run parks only when its status is running or ci, every step before ci
+# is completed or skipped, ci is the running step, and no gate waits. A lane of any other delivery mode is
 # not checked. Prints the refusal and returns 1.
 validation_quiet() {  # <id>
-  local id=$1 meta wt secs out steps statuses i last rc=0
+  local id=$1 meta wt secs out status steps statuses i last rc=0
   local -a names=() states=()
   meta="$STATE/$id.meta"
   [ "$(fm_meta_get "$meta" mode)" = no-mistakes ] || return 0
@@ -317,6 +317,11 @@ validation_quiet() {  # <id>
   if fm_nm_run_is_parked "$out"; then
     echo "its validation run is still active and waiting at a gate"; return 1
   fi
+  status=$(fm_nm_strip_quotes "$(fm_nm_field "$out" status)")
+  case "$status" in
+    running|ci) ;;
+    *) echo "its validation run is still active (status ${status:-unknown})"; return 1 ;;
+  esac
   steps=$(fm_nm_table_column "$out" steps step)
   statuses=$(fm_nm_table_column "$out" steps status)
   while IFS= read -r i; do [ -z "$i" ] || names+=("$i"); done <<< "$steps"
