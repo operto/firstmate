@@ -55,8 +55,9 @@
 # paused [wait=job] line (the worker's own running job); a lane recorded as
 # mode=no-mistakes has no validation run still in flight before its PR
 # monitoring (a no-mistakes axi status read in the local copy: an active run
-# parks only while every step before ci is done, ci is the running step, and no
-# gate is waiting; an unreadable status refuses); the agent is idle; the
+# parks only while its status is running or ci, every step before ci is done,
+# ci is the running step, and no gate is waiting; a run on another branch is
+# ignored; an unreadable status refuses); the agent is idle; the
 # steering inbox holds no unhandled message; and the gate is clean. It then
 # durably leases a Treehouse slot to the task (treehouse lease, state-only, so a
 # later get never hands the copy out and prune never removes it even if the
