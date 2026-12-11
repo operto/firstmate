@@ -1,0 +1,8 @@
+### fm-park.sh under test: base d9e4a3e0
+=== B1 incident lane (review,fixing), explicit park
+parked lane: PR https://github.com/example/repo/pull/7 clean at f0e3c18be350; agent stopped
+exit=0
+stop calls: lane exit
+=== B2 default home (no config flags), clean idle lane, tick
+tick1=[] tick2=[]
+stop calls: []

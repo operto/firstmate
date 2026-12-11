@@ -1,0 +1,7 @@
+1..5
+ok - park and the default tick never park a no-mistakes lane whose validation run is active before its PR monitoring, at a gate, or unreadable
+ok - park proceeds once the validation run only monitors the PR or has finished, ignores another branch's run, and does not read runs for other delivery modes
+ok - tick parks a clean idle lane by default and under legacy config/park-on-review, never parks an unclean lane, and parks nothing under config/park-on-review-off
+ok - park refuses a lane whose newest status declares a wait for the worker's own job, and never stops its agent
+ok - park still stops a done PR lane and an untagged paused review wait
+FM_TEST_COMPLETE

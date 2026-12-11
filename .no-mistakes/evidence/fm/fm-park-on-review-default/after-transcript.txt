@@ -1,0 +1,73 @@
+### fm-park.sh under test: {run-worktree}/bin/fm-park.sh
+
+=== S1 incident: no-mistakes run in review fix round (paused, idle worker, green PR), default home, no config flags
+config dir: []
+run:
+  id: "01RUN"
+  branch: fm/lane
+  status: running
+  steps[7]{step,status,findings,duration_ms}:
+    intent,completed,0,0
+    rebase,completed,0,0
+    review,fixing,0,0
+    test,pending,0,0
+    push,pending,0,0
+    pr,pending,0,0
+    ci,pending,0,0
+--- explicit park
+$ fm-park.sh park lane
+fm-park: refusing to park lane: its validation run is still active (review fixing)
+exit=1
+agent stop calls: 
+review-park record: absent
+--- default watcher tick
+$ fm-park.sh tick
+
+exit=0
+--- follow-up tick
+$ fm-park.sh tick
+
+exit=0
+agent stop calls: 
+review-park record: absent
+
+=== S2 run status fixing while ci row still says running
+--- explicit park
+$ fm-park.sh park lane
+fm-park: refusing to park lane: its validation run is still active (status fixing)
+exit=1
+agent stop calls: 
+review-park record: absent
+
+=== S3 run only monitoring the PR (ci running, all earlier steps done), default home -> tick parks
+--- default watcher tick
+$ fm-park.sh tick
+
+exit=0
+--- reporting tick
+$ fm-park.sh tick
+parked lane: PR https://github.com/example/repo/pull/7 clean at aae07411da6e; agent stopped
+exit=0
+agent stop calls: lane exit
+review-park record: PRESENT
+
+=== S4 another branch's active run answered from this worktree -> parks
+--- explicit park
+$ fm-park.sh park lane
+parked lane: PR https://github.com/example/repo/pull/7 clean at 7ee3fb1f596b; agent stopped
+exit=0
+agent stop calls: lane exit
+review-park record: PRESENT
+
+=== S5 opt-out: config/park-on-review-off -> tick does nothing
+config dir: [park-on-review-off]
+--- default watcher tick
+$ fm-park.sh tick
+
+exit=0
+--- follow-up tick
+$ fm-park.sh tick
+
+exit=0
+agent stop calls: 
+review-park record: absent
