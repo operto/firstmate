@@ -976,6 +976,7 @@ Park on review being on, or `config/auto-land` being present, also lets `bin/fm-
 These flags are home-local and not inherited by secondmate homes, so each home follows the default unless its own `config/park-on-review-off` turns it off.
 Parking never stops a worker whose newest declared wait is `paused [wait=job]` (the tag counts before the first colon or at the start of the note), the tag the generated instructions tell a worker to put on a wait for its own background job; a `paused:` line without the tag, and a `done: PR <url>` line, stay parkable.
 A worker started with instructions from before the tag writes no tag, so its own-job wait can still park.
+Parking also never stops the worker of a no-mistakes lane while its validation run is still in flight before PR monitoring: a run in any earlier step, in a fix round, or waiting at a gate keeps the lane running, and a run status that cannot be read refuses the park.
 While a park record is still pending, the watcher applies the usual declared-wait rechecks to the lane; a confirmed park stays quiet.
 The full behavior contract and command details are owned by [`bin/fm-park.sh`](../bin/fm-park.sh); the watcher calls its `tick` command on each check sweep.
 

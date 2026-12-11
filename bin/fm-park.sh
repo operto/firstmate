@@ -52,14 +52,19 @@
 # (state/<id>.check.sh); its backend can prove a stop and launch a replacement;
 # its local copy is clean with HEAD equal to the forge
 # head; bin/fm-crew-state.sh reads done or paused and the declared wait is not a
-# paused [wait=job] line (the worker's own running job); the agent is idle; the
+# paused [wait=job] line (the worker's own running job); a lane recorded as
+# mode=no-mistakes has no validation run still in flight before its PR
+# monitoring (a no-mistakes axi status read in the local copy: an active run
+# parks only while every step before ci is done, ci is the running step, and no
+# gate is waiting; an unreadable status refuses); the agent is idle; the
 # steering inbox holds no unhandled message; and the gate is clean. It then
 # durably leases a Treehouse slot to the task (treehouse lease, state-only, so a
 # later get never hands the copy out and prune never removes it even if the
 # endpoint shell dies; bin/fm-teardown.sh's treehouse return releases it),
 # evaluates the gate again with --expect-head immediately before the stop,
 # acquires the same inbox-delivery lock as fm-send, checks once more that the
-# agent is idle, the inbox empty and no job wait declared, writes
+# agent is idle, the inbox empty, no job wait declared and no validation run in
+# flight, writes
 # state/<id>.review-park marked pending=1, stops the agent with
 # bin/fm-control.sh exit (endpoint, branch, PR, task record, brief, and copy all
 # stay), rewrites the record without pending once the stop is confirmed, and
@@ -175,6 +180,8 @@ export FM_HOME FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG"
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 # shellcheck source=bin/fm-parent-channel-lib.sh
 . "$SCRIPT_DIR/fm-parent-channel-lib.sh"
+# shellcheck source=bin/fm-nm-run-lib.sh
+. "$SCRIPT_DIR/fm-nm-run-lib.sh"
 
 # The lifecycle owners this script drives; the overrides exist for tests.
 CONTROL_BIN="${FM_PARK_CONTROL_BIN:-$SCRIPT_DIR/fm-control.sh}"
@@ -286,6 +293,44 @@ agent_quiet() {  # <id>
     echo "an instruction is waiting in the steering inbox"; return 1
   fi
   agent_idle "$1" || { echo "the agent is not idle ($(fm_busy_classify_meta "$STATE/$1.meta" "$1" "$STATE" 2>/dev/null || echo unknown))"; return 1; }
+}
+
+# A no-mistakes lane whose validation run is still in flight before its PR
+# monitoring belongs to the worker driving that run, so it never parks: an
+# active run parks only when every step before ci is completed or skipped, ci
+# is the running step, and no gate waits. A lane of any other delivery mode is
+# not checked. Prints the refusal and returns 1.
+validation_quiet() {  # <id>
+  local id=$1 meta wt secs out steps statuses i last rc=0
+  local -a names=() states=()
+  meta="$STATE/$id.meta"
+  [ "$(fm_meta_get "$meta" mode)" = no-mistakes ] || return 0
+  wt=$(fm_meta_get "$meta" worktree)
+  secs=$(step_secs "$READ_SECS") || { echo "the tick ran out of time"; return 1; }
+  out=$(fm_nm_run_checked "$wt" "$secs" axi status) || rc=$?
+  if ! printf '%s\n' "$out" | grep -q '^run:'; then
+    # A successful read with no run object means the branch has no run yet.
+    [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q '^error:' && return 0
+    echo "its validation run could not be read ($(printf '%s\n' "$out" | sed -n 's/^error: //p' | head -1))"; return 1
+  fi
+  fm_nm_run_is_active "$out" || return 0
+  if fm_nm_run_is_parked "$out"; then
+    echo "its validation run is still active and waiting at a gate"; return 1
+  fi
+  steps=$(fm_nm_table_column "$out" steps step)
+  statuses=$(fm_nm_table_column "$out" steps status)
+  while IFS= read -r i; do [ -z "$i" ] || names+=("$i"); done <<< "$steps"
+  while IFS= read -r i; do [ -z "$i" ] || states+=("$i"); done <<< "$statuses"
+  last=$(( ${#names[@]} - 1 ))
+  for ((i = 0; i < last; i++)); do
+    case "${states[i]:-}" in
+      completed|skipped) ;;
+      *) echo "its validation run is still active (${names[i]} ${states[i]:-unknown})"; return 1 ;;
+    esac
+  done
+  if [ "$last" -lt 0 ] || [ "${names[last]}" != ci ] || [ "${states[last]:-}" != running ]; then
+    echo "its validation run is still active before its PR monitoring"; return 1
+  fi
 }
 
 task_id_ok() { [ -n "$1" ] && fm_pr_task_id_valid "$1"; }
@@ -588,6 +633,7 @@ park_preflight() {  # <id>
   [ -n "$wt" ] && [ -d "$wt" ] || { echo "the local copy is missing"; return 1; }
   [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ] || { echo "the local copy has uncommitted changes"; return 1; }
   agent_quiet "$id" || return 1
+  validation_quiet "$id" || return 1
   secs=$(step_secs 60) || { echo "the tick ran out of time"; return 1; }
   crew=$(FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE fm_run_timed "$secs" "$CREW_STATE_BIN" "$id" 2>/dev/null | head -1 || true)
   case "$crew" in
@@ -657,7 +703,7 @@ cmd_park() {
   LOCKS_HELD="$LOCKS_HELD $inbox_lock"
   # fm-send takes the same lock before writing, so no new instruction can
   # land between this inbox check and the stop.
-  if ! why=$(agent_quiet "$id"); then
+  if ! why=$(agent_quiet "$id") || ! why=$(validation_quiet "$id"); then
     die "refusing to park $id: $why"
   fi
   # Written before the stop and marked pending, so a park that dies after the

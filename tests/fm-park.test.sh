@@ -127,6 +127,14 @@ SH
 case " \$* " in *" -t ttysfake "*) echo "1 1 1 claude"; exit 0 ;; esac
 exec /bin/ps "\$@"
 SH
+  # The lane's no-mistakes run as axi status reports it: nm.status when present
+  # (nm.rc sets the exit code), else a branch with no run yet.
+  cat > "$fakebin/no-mistakes" <<SH
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$world/nm.log"
+if [ -f "$world/nm.status" ]; then cat "$world/nm.status"; exit "\$(cat "$world/nm.rc" 2>/dev/null || echo 0)"; fi
+echo 'current_branch: fm/lane'
+SH
   cat > "$fakebin/fm-crew-state.sh" <<SH
 #!/usr/bin/env bash
 cat "$world/crew-state" 2>/dev/null || echo 'state: done · source: status-log · PR ready'
@@ -665,6 +673,111 @@ test_park_preflight_refusals_leave_the_agent_running() {
 
   ! grep -q "parked on review" "$w/state/lane.status" || fail "preflight: a parked line was appended"
   pass "park refuses a busy or unfinished worker, a waiting instruction, a dirty or lagging copy, an unarmed merge poll, an unleasable slot, and a failed stop"
+}
+
+# Writes nm.status: an axi status run object for fm/lane whose steps carry the
+# given "<step>,<status>" rows, at run status <status>. Extra lines follow.
+nm_status() {  # <world> <run-status> <rows> [extra-lines]
+  local world=$1 status=$2 rows=$3 extra=${4-} n
+  n=$(printf '%s\n' "$rows" | grep -c .)
+  {
+    printf 'run:\n  id: "01RUN"\n  branch: fm/lane\n  status: %s\n' "$status"
+    printf '  steps[%s]{step,status,findings,duration_ms}:\n' "$n"
+    printf '%s\n' "$rows" | sed 's/^/    /; s/$/,0,0/'
+    [ -z "$extra" ] || printf '%s\n' "$extra"
+  } > "$world/nm.status"
+}
+
+test_park_refuses_while_the_validation_run_is_active() {
+  local w out rc before='intent,completed
+rebase,completed'
+  # The incident: review in a fix round, new commits not yet pushed, the worker
+  # declaring a plain wait and idle between drive calls.
+  w=$(make_world park-nm-review "$GH_URL"); gh_fixture "$w/gh.1.json"
+  printf 'state: paused · source: status-log · waiting on the pipeline\n' > "$w/crew-state"
+  printf 'paused [at=1]: waiting on the review fix round\n' > "$w/state/lane.status"
+  nm_status "$w" running "$before
+review,fixing
+test,pending
+document,pending
+lint,pending
+push,pending
+pr,pending
+ci,pending"
+  rc=0; out=$(run_park "$w" park lane 2>&1) || rc=$?
+  case "$rc:$out" in 1:*"validation run is still active (review fixing)"*) ;; *) fail "nm-review: $rc $out" ;; esac
+  [ ! -e "$w/control.log" ] && [ ! -e "$w/state/lane.review-park" ] || fail "nm-review: the lane was parked"
+  grep -qx 'axi status' "$w/nm.log" || fail "nm-review: the run was not read: $(cat "$w/nm.log" 2>/dev/null)"
+  out=$(run_park "$w" tick 2>&1)
+  for _ in $(seq 1 30); do [ ! -e "$w/control.log" ] || break; sleep 0.1; done
+  [ -z "$out" ] && [ ! -e "$w/control.log" ] && [ ! -e "$w/state/lane.review-park" ] \
+    || fail "nm-review: the default tick parked the lane: $out"
+
+  # A gate waiting on the worker, even at ci, is still the worker's run.
+  w=$(make_world park-nm-gate "$GH_URL"); gh_fixture "$w/gh.1.json"
+  nm_status "$w" running "$before
+review,completed
+test,completed
+document,completed
+lint,completed
+push,completed
+pr,completed
+ci,fix_review" '  awaiting_agent: parked 1m'
+  rc=0; out=$(run_park "$w" park lane 2>&1) || rc=$?
+  case "$rc:$out" in 1:*"validation run is still active and waiting at a gate"*) ;; *) fail "nm-gate: $rc $out" ;; esac
+  [ ! -e "$w/control.log" ] || fail "nm-gate: the agent was stopped"
+
+  # A ci fix round is still the worker's run too.
+  w=$(make_world park-nm-cifix "$GH_URL"); gh_fixture "$w/gh.1.json"
+  nm_status "$w" fixing "$before
+review,completed
+test,completed
+document,completed
+lint,completed
+push,completed
+pr,completed
+ci,fixing"
+  rc=0; out=$(run_park "$w" park lane 2>&1) || rc=$?
+  case "$rc:$out" in 1:*"still active before its PR monitoring"*) ;; *) fail "nm-cifix: $rc $out" ;; esac
+
+  # An unreadable run refuses rather than guessing.
+  w=$(make_world park-nm-unreadable "$GH_URL"); gh_fixture "$w/gh.1.json"
+  printf 'error: daemon not reachable\n' > "$w/nm.status"; printf '1\n' > "$w/nm.rc"
+  rc=0; out=$(run_park "$w" park lane 2>&1) || rc=$?
+  case "$rc:$out" in 1:*"validation run could not be read (daemon not reachable)"*) ;; *) fail "nm-unreadable: $rc $out" ;; esac
+  [ ! -e "$w/control.log" ] || fail "nm-unreadable: the agent was stopped"
+  pass "park and the default tick never park a no-mistakes lane whose validation run is active before its PR monitoring, at a gate, or unreadable"
+}
+
+test_park_parks_once_the_validation_run_only_monitors_the_pr() {
+  local w out rc=0
+  w=$(make_world park-nm-monitor "$GH_URL"); gh_fixture "$w/gh.1.json"
+  nm_status "$w" running "intent,completed
+rebase,skipped
+review,completed
+test,completed
+document,completed
+lint,completed
+push,completed
+pr,completed
+ci,running"
+  out=$(run_park "$w" park lane 2>&1) || rc=$?
+  case "$rc:$out" in "0:parked lane: PR $GH_URL clean at "*) ;; *) fail "nm-monitor: $rc $out" ;; esac
+
+  w=$(make_world park-nm-terminal "$GH_URL"); gh_fixture "$w/gh.1.json"
+  nm_status "$w" completed "intent,completed
+ci,completed" '  outcome: checks-passed'
+  rc=0; out=$(run_park "$w" park lane 2>&1) || rc=$?
+  case "$rc:$out" in "0:parked lane: PR $GH_URL clean at "*) ;; *) fail "nm-terminal: $rc $out" ;; esac
+
+  # A lane outside no-mistakes delivery is not read at all.
+  w=$(make_world park-direct "$GH_URL"); gh_fixture "$w/gh.1.json"
+  sed -i.bak 's/^mode=no-mistakes$/mode=direct-PR/' "$w/state/lane.meta"; rm -f "$w/state/lane.meta.bak"
+  printf 'error: should not be read\n' > "$w/nm.status"; printf '1\n' > "$w/nm.rc"
+  rc=0; out=$(run_park "$w" park lane 2>&1) || rc=$?
+  case "$rc:$out" in "0:parked lane: PR $GH_URL clean at "*) ;; *) fail "direct-PR: $rc $out" ;; esac
+  [ ! -e "$w/nm.log" ] || fail "direct-PR: the validation run was read"
+  pass "park proceeds once the validation run only monitors the PR or has finished, and does not read runs for other delivery modes"
 }
 
 test_park_refuses_a_declared_wait_for_the_workers_own_job() {
@@ -1320,6 +1433,8 @@ fm_test_run \
   test_hung_pending_check_ends_within_the_tick \
   test_failed_park_record_write_leaves_the_agent_running \
   test_park_preflight_refusals_leave_the_agent_running \
+  test_park_refuses_while_the_validation_run_is_active \
+  test_park_parks_once_the_validation_run_only_monitors_the_pr \
   test_park_refuses_a_declared_wait_for_the_workers_own_job \
   test_park_refuses_a_job_wait_behind_supervisor_lines \
   test_job_wait_tag_positions \
