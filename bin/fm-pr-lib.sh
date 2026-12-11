@@ -107,6 +107,13 @@ FM_PR_RECORD_STATE=
 FM_PR_RECORD_MERGED=
 FM_PR_POLL_RETIREMENT_REJECTED=
 
+# fm_park_on_review_enabled <config-dir>: 0 iff the home parks idle ship lanes
+# whose PR or MR only awaits human review (bin/fm-park.sh). On by default; a
+# present park-on-review-off opts out, and a legacy park-on-review file means on.
+fm_park_on_review_enabled() {
+  [ ! -e "$1/park-on-review-off" ] && [ ! -L "$1/park-on-review-off" ]
+}
+
 fm_task_id_path_safe() {
   local id=${1-}
   local LC_ALL=C

@@ -968,12 +968,15 @@ This never touches a secondmate home's own pool, a slot leased by another task, 
 
 ## Park on review
 
-The optional local, gitignored `config/park-on-review` presence flag opts this home into stopping the idle agent of a ship lane whose PR or merge request only awaits human review.
-`config/auto-land` opts into merge-time cleanup of unparked ship lanes.
-Either flag also lets `bin/fm-teardown.sh` accept a merged GitLab merge request, including a squash or merge-train merge, as landed work when the merge request's head contains the lane's work; with neither flag, teardown does not read GitLab merge requests.
-Both flags are home-local and not inherited by secondmate homes.
+Park on review is on by default: a home stops the idle agent of a ship lane whose PR or merge request only awaits human review, and relaunches the lane on review activity.
+The optional local, gitignored `config/park-on-review-off` presence flag opts this home out; create an empty file to turn parking off.
+An existing `config/park-on-review` file from before this default still works and simply means on; when both files exist, `config/park-on-review-off` wins.
+`config/auto-land` stays opt-in and enables merge-time cleanup of unparked ship lanes.
+Park on review being on, or `config/auto-land` being present, also lets `bin/fm-teardown.sh` accept a merged GitLab merge request, including a squash or merge-train merge, as landed work when the merge request's head contains the lane's work; with park on review off and no `config/auto-land`, teardown does not read GitLab merge requests.
+These flags are home-local and not inherited by secondmate homes, so each home follows the default unless its own `config/park-on-review-off` turns it off.
 Parking never stops a worker whose newest declared wait is `paused [wait=job]` (the tag counts before the first colon or at the start of the note), the tag the generated instructions tell a worker to put on a wait for its own background job; a `paused:` line without the tag, and a `done: PR <url>` line, stay parkable.
 A worker started with instructions from before the tag writes no tag, so its own-job wait can still park.
+Parking also never stops the worker of a no-mistakes lane while its validation run is still in flight before PR monitoring: a run in any earlier step, in a fix round, or waiting at a gate keeps the lane running, and a run status that cannot be read refuses the park.
 While a park record is still pending, the watcher applies the usual declared-wait rechecks to the lane; a confirmed park stays quiet.
 The full behavior contract and command details are owned by [`bin/fm-park.sh`](../bin/fm-park.sh); the watcher calls its `tick` command on each check sweep.
 

@@ -4725,7 +4725,7 @@ EOF
       touch "$STATE/.last-check"
       wake "$reason"
     fi
-    # Parked-on-review lanes, close detection, opt-in automatic parking, and
+    # Parked-on-review lanes, close detection, default-on automatic parking, and
     # the outcomes of detached park, relaunch, and cleanup actions
     # (bin/fm-park.sh owns all of them, bounds the whole tick, and records its
     # wake before printing it, so the watcher only rings).

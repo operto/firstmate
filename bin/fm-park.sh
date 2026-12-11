@@ -52,14 +52,20 @@
 # (state/<id>.check.sh); its backend can prove a stop and launch a replacement;
 # its local copy is clean with HEAD equal to the forge
 # head; bin/fm-crew-state.sh reads done or paused and the declared wait is not a
-# paused [wait=job] line (the worker's own running job); the agent is idle; the
+# paused [wait=job] line (the worker's own running job); a lane recorded as
+# mode=no-mistakes has no validation run still in flight before its PR
+# monitoring (a no-mistakes axi status read in the local copy: an active run
+# parks only while its status is running or ci, every step before ci is done,
+# ci is the running step, and no gate is waiting; a run on another branch is
+# ignored; an unreadable status refuses); the agent is idle; the
 # steering inbox holds no unhandled message; and the gate is clean. It then
 # durably leases a Treehouse slot to the task (treehouse lease, state-only, so a
 # later get never hands the copy out and prune never removes it even if the
 # endpoint shell dies; bin/fm-teardown.sh's treehouse return releases it),
 # evaluates the gate again with --expect-head immediately before the stop,
 # acquires the same inbox-delivery lock as fm-send, checks once more that the
-# agent is idle, the inbox empty and no job wait declared, writes
+# agent is idle, the inbox empty, no job wait declared and no validation run in
+# flight, writes
 # state/<id>.review-park marked pending=1, stops the agent with
 # bin/fm-control.sh exit (endpoint, branch, PR, task record, brief, and copy all
 # stay), rewrites the record without pending once the stop is confirmed, and
@@ -97,9 +103,10 @@
 # after the merge outcome is recorded, also when bin/fm-pr-merge.sh recorded it
 # first, which makes the watcher the one owner of a merged lane's teardown.
 #
-# tick is what bin/fm-watch.sh runs every check interval. With
-# neither config/auto-land nor config/park-on-review, and no park record, it exits
-# after those file tests. Otherwise, holding state/.review-park-tick.lock (a
+# tick is what bin/fm-watch.sh runs every check interval. Park on review is on
+# by default (fm_park_on_review_enabled in bin/fm-pr-lib.sh): config/park-on-review-off
+# opts out, and a legacy config/park-on-review file means on. With park on review
+# off, no config/auto-land, and no park record, it exits after those file tests. Otherwise, holding state/.review-park-tick.lock (a
 # held lock exits silently):
 #   - pending merged-lane cleanup requests (state/<id>.review-park-land) are
 #     retried when the lane lock is free; outcome reports survive task teardown;
@@ -107,10 +114,10 @@
 #     collected with this tick's close lines;
 #   - each parked lane gets one forge read; a trigger relaunches it, a merge is
 #     left to the merge poll, and a close without merge is reported once;
-#   - with config/auto-land or config/park-on-review, each other idle ship lane
+#   - with config/auto-land or park on review on, each other idle ship lane
 #     with pr= and an armed merge poll gets one forge read:
 #     a close without merge is reported once (marker
-#     state/.review-park-closed-<id>), and with config/park-on-review a clean
+#     state/.review-park-closed-<id>), and with park on review on a clean
 #     gate parks it.
 # Relaunch triggers on a parked lane: the head moved, checks failing, changes
 # requested, a merge conflict, any unresolved review thread, or any new
@@ -174,6 +181,8 @@ export FM_HOME FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG"
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 # shellcheck source=bin/fm-parent-channel-lib.sh
 . "$SCRIPT_DIR/fm-parent-channel-lib.sh"
+# shellcheck source=bin/fm-nm-run-lib.sh
+. "$SCRIPT_DIR/fm-nm-run-lib.sh"
 
 # The lifecycle owners this script drives; the overrides exist for tests.
 CONTROL_BIN="${FM_PARK_CONTROL_BIN:-$SCRIPT_DIR/fm-control.sh}"
@@ -285,6 +294,53 @@ agent_quiet() {  # <id>
     echo "an instruction is waiting in the steering inbox"; return 1
   fi
   agent_idle "$1" || { echo "the agent is not idle ($(fm_busy_classify_meta "$STATE/$1.meta" "$1" "$STATE" 2>/dev/null || echo unknown))"; return 1; }
+}
+
+# A no-mistakes lane whose validation run is still in flight before its PR
+# monitoring belongs to the worker driving that run, so it never parks: an
+# active run parks only when its status is running or ci, every step before ci
+# is completed or skipped, ci is the running step, and no gate waits. A run on
+# another branch is not this lane's run. A lane of any other delivery mode is
+# not checked. Prints the refusal and returns 1.
+validation_quiet() {  # <id>
+  local id=$1 meta wt branch run_branch secs out status steps statuses i last rc=0
+  local -a names=() states=()
+  meta="$STATE/$id.meta"
+  [ "$(fm_meta_get "$meta" mode)" = no-mistakes ] || return 0
+  wt=$(fm_meta_get "$meta" worktree)
+  branch=$(fm_meta_get "$meta" branch)
+  secs=$(step_secs "$READ_SECS") || { echo "the tick ran out of time"; return 1; }
+  out=$(fm_nm_run_checked "$wt" "$secs" axi status) || rc=$?
+  if ! printf '%s\n' "$out" | grep -q '^run:'; then
+    # A successful read with no run object means the branch has no run yet.
+    [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q '^error:' && return 0
+    echo "its validation run could not be read ($(printf '%s\n' "$out" | sed -n 's/^error: //p' | head -1))"; return 1
+  fi
+  run_branch=$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")
+  [ -z "$branch" ] || [ -z "$run_branch" ] || [ "$run_branch" = "$branch" ] || return 0
+  fm_nm_run_is_active "$out" || return 0
+  if fm_nm_run_is_parked "$out"; then
+    echo "its validation run is still active and waiting at a gate"; return 1
+  fi
+  status=$(fm_nm_strip_quotes "$(fm_nm_field "$out" status)")
+  case "$status" in
+    running|ci) ;;
+    *) echo "its validation run is still active (status ${status:-unknown})"; return 1 ;;
+  esac
+  steps=$(fm_nm_table_column "$out" steps step)
+  statuses=$(fm_nm_table_column "$out" steps status)
+  while IFS= read -r i; do [ -z "$i" ] || names+=("$i"); done <<< "$steps"
+  while IFS= read -r i; do [ -z "$i" ] || states+=("$i"); done <<< "$statuses"
+  last=$(( ${#names[@]} - 1 ))
+  for ((i = 0; i < last; i++)); do
+    case "${states[i]:-}" in
+      completed|skipped) ;;
+      *) echo "its validation run is still active (${names[i]} ${states[i]:-unknown})"; return 1 ;;
+    esac
+  done
+  if [ "$last" -lt 0 ] || [ "${names[last]}" != ci ] || [ "${states[last]:-}" != running ]; then
+    echo "its validation run is still active before its PR monitoring"; return 1
+  fi
 }
 
 task_id_ok() { [ -n "$1" ] && fm_pr_task_id_valid "$1"; }
@@ -587,6 +643,7 @@ park_preflight() {  # <id>
   [ -n "$wt" ] && [ -d "$wt" ] || { echo "the local copy is missing"; return 1; }
   [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ] || { echo "the local copy has uncommitted changes"; return 1; }
   agent_quiet "$id" || return 1
+  validation_quiet "$id" || return 1
   secs=$(step_secs 60) || { echo "the tick ran out of time"; return 1; }
   crew=$(FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE fm_run_timed "$secs" "$CREW_STATE_BIN" "$id" 2>/dev/null | head -1 || true)
   case "$crew" in
@@ -656,7 +713,7 @@ cmd_park() {
   LOCKS_HELD="$LOCKS_HELD $inbox_lock"
   # fm-send takes the same lock before writing, so no new instruction can
   # land between this inbox check and the stop.
-  if ! why=$(agent_quiet "$id"); then
+  if ! why=$(agent_quiet "$id") || ! why=$(validation_quiet "$id"); then
     die "refusing to park $id: $why"
   fi
   # Written before the stop and marked pending, so a park that dies after the
@@ -832,7 +889,7 @@ watch_unparked() {  # <id>
   snap=$(snapshot "$pr") || return 0
   state=$(printf '%s' "$snap" | jq -r .state)
   [ "$state" != closed ] || { closed_once "$id" "$pr"; return 0; }
-  [ "$state" = open ] && [ -e "$CONFIG/park-on-review" ] || return 0
+  [ "$state" = open ] && fm_park_on_review_enabled "$CONFIG" || return 0
   ! lane_busy "$id" || return 0
   local idle_secs
   idle_secs=$(step_secs "$READ_SECS") || return 0
@@ -890,7 +947,7 @@ cmd_tick() {
   local rec id meta any=0
   local -a parked=() unparked=()
   for rec in "$STATE"/*.review-park "$STATE"/*.review-park-land "$STATE"/.review-park-report-*; do [ -e "$rec" ] && any=1 && break; done
-  [ "$any" = 1 ] || [ -e "$CONFIG/park-on-review" ] || [ -e "$CONFIG/auto-land" ] || return 0
+  [ "$any" = 1 ] || fm_park_on_review_enabled "$CONFIG" || [ -e "$CONFIG/auto-land" ] || return 0
   command -v jq >/dev/null 2>&1 || return 0
   lock_try "$STATE/.review-park-tick.lock" || return 0
   DEADLINE=$(( $(date +%s) + TICK_SECS ))
@@ -918,7 +975,7 @@ cmd_tick() {
   DEADLINE=$(( $(date +%s) + (TICK_SECS + 1) / 2 ))
   lines+=$(visit_lanes "$STATE/.review-park-tick-next" watch_parked ${parked[@]+"${parked[@]}"})$'\n' || true
   DEADLINE=$full_deadline
-  if [ -e "$CONFIG/park-on-review" ] || [ -e "$CONFIG/auto-land" ]; then
+  if fm_park_on_review_enabled "$CONFIG" || [ -e "$CONFIG/auto-land" ]; then
     for meta in "$STATE"/*.meta; do
       [ -e "$meta" ] || continue
       id=$(basename "$meta" .meta)
