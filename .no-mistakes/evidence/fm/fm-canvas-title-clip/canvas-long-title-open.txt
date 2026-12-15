@@ -1,0 +1,19 @@
+=== BEFORE fix (d4845a83): fm-nodeterm-canvas.sh open neo-long (LC_ALL=en_US.UTF-8) rc=0
+--- stderr/stdout:
+/var/folders/2c/jdj3qh1d7ylgyysgqjpqh23r0000gn/T//fm-lab.jT6S1l/base/bin/fm-nodeterm-canvas.sh: line 358: clipped�: unbound variable
+--- shim rename call:
+rename --node term-lab-1 --title  — 🔨 working
+--- recorded meta:
+canvas_node=term-lab-1
+canvas_label=
+canvas_title= — 🔨 working
+
+=== AFTER fix (576a0d62): fm-nodeterm-canvas.sh open neo-long (LC_ALL=en_US.UTF-8) rc=0
+--- stderr/stdout:
+
+--- shim rename call:
+rename --node term-lab-1 --title Investigate why the neo reservation sync drops guest… — 🔨 working
+--- recorded meta:
+canvas_node=term-lab-1
+canvas_label=Investigate why the neo reservation sync drops guest…
+canvas_title=Investigate why the neo reservation sync drops guest… — 🔨 working
