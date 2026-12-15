@@ -355,7 +355,7 @@ task_label() {
     # Cut at the last space inside the bound, so a multibyte character is never split.
     clipped=${title:0:$TITLE_MAX}
     case "$clipped" in *" "*) clipped=${clipped% *} ;; esac
-    title="$clipped…"
+    title="${clipped}…"
   fi
   harness=$(meta_value "$meta" harness)
   case "$harness" in

@@ -300,6 +300,27 @@ EOF
   pass "title: falls back to the brief's intent, then the task id, clips a long title, and names a non-claude runtime"
 }
 
+# utf8_locale: the first UTF-8 locale this host offers, empty when none.
+utf8_locale() {
+  locale -a 2>/dev/null | grep -Ei '^(C|en_US)\.utf-?8$' | head -n 1
+}
+
+# Under a UTF-8 locale, bash 3.2 reads a multibyte character right after a bare
+# $name as part of the name, so the clipped title's ellipsis must not follow one.
+test_long_title_clips_under_a_utf8_locale_with_set_u() {
+  local out loc
+  loc=$(utf8_locale)
+  [ -n "$loc" ] || { pass "title: no UTF-8 locale on this host, clip-under-UTF-8 case skipped"; return 0; }
+  make_case utf8clip on
+  write_task_meta a harness=claude
+  backlog_title a 'A very long backlog title that keeps going well past the sixty character bound'
+  out=$(in_home env LC_ALL="$loc" "$ROOT/bin/fm-nodeterm-canvas.sh" open a 2>&1) || fail "open failed under $loc: $out"
+  case "$out" in *"unbound variable"*) fail "open hit an unbound variable under $loc: $out" ;; esac
+  assert_call "rename --node term-stub-1 --title A very long backlog title that keeps going well past the… — 🔨 working" \
+    "a long title was not clipped with an ellipsis under $loc"
+  pass "title: a long title clips with an ellipsis under a UTF-8 locale and set -u"
+}
+
 test_sync_retitles_on_a_state_change() {
   local out
   make_case sync on
@@ -742,6 +763,7 @@ fm_test_run \
   test_off_spawn_never_calls_the_shim \
   test_on_spawn_opens_and_records_a_view \
   test_title_falls_back_to_the_brief_then_the_task_id_and_names_the_runtime \
+  test_long_title_clips_under_a_utf8_locale_with_set_u \
   test_sync_retitles_on_a_state_change \
   test_open_skips_a_missing_assign_silently \
   test_card_moves_only_the_recorded_node_and_notes_a_missing_column \
